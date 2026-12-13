@@ -282,7 +282,12 @@ local function paint(btn, data)
   local def = byKey[kind]
   if def.outline then
     m:Hide()
-    antFrame(m, btn):Show()
+    -- A new frame is already shown, so its OnShow never runs: start it crawling here.
+    local ants = antFrame(m, btn)
+    ants:Show()
+    antFrames[ants] = true
+    placeDashes(ants)
+    driver:Show()
     return
   end
   if m.ants then m.ants:Hide() end
