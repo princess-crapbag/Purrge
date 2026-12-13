@@ -15,16 +15,10 @@ function ns.CategorySets()
   for itemID, holding in pairs(ns.Holdings()) do
     local v = ns.Verdict(itemID, holding)
     if v then
-      local ready, inLog = false, false
-      for _, r in ipairs(v.rels or {}) do
-        if Q.Status(r.q) == "log" then
-          inLog = true
-          if r.how ~= "starts" and Q.Ready(r.q.id) then ready = true end
-        end
-      end
-      if ready then
+      local state = ns.QuestState(v)
+      if state == "turnin" then
         out.turnin[itemID] = true
-      elseif inLog or v.live == "chain" then
+      elseif state == "working" then
         out.working[itemID] = true
       elseif v.key == "DELETE" and (#(v.rels or {}) > 0 or v.item.classID == 12) then
         out.delete[itemID] = true
@@ -52,12 +46,14 @@ local function manager()
 end
 
 -- Called after every refresh: repaint the bags only when a category actually changed.
-function ns.UpdateCategories()
+-- Called after every refresh: repaint the bags only when a category or a mark actually
+-- changed, or when asked to (a mark switched on or off).
+function ns.UpdateCategories(force)
   local mgr = manager()
   if not mgr then return end
   local new = ns.CategorySets()
-  local sig = sign(new)
-  if sig == signature then return end
+  local sig = sign(new) .. "|" .. (ns.RebuildMarks and ns.RebuildMarks() or "")
+  if sig == signature and not force then return end
   sets, signature = new, sig
   if mgr.RefreshVirtualCategories then mgr:RefreshVirtualCategories() end
 end

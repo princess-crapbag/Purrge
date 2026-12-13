@@ -22,7 +22,9 @@ Window.lua
 CleanUp.lua
 HeadingOut.lua
 TurnIns.lua
+MarksTab.lua
 Actions.lua
+Marks.lua
 Categories.lua
 Tooltip.lua
 Launcher.lua

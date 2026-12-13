@@ -71,6 +71,12 @@ local function row(page, i)
   r.keep = S.Button(r, "Keep", function(self) ns.KeepDialog(self.itemID, self.itemName) end, 12)
   r.delete = S.Button(r, "Delete", function(self) ns.ConfirmDelete(self.itemID) end, 12)
   r.delete.textColor = { 1.00, 0.55, 0.50, 1 }
+  r.hide = S.Button(r, "Hide mark", function(self)
+    ns.SetMarkHidden(self.itemID, self.itemName, not ns.HiddenMarks()[self.itemID])
+  end, 12)
+  r.hide.tip = "Show or hide this item's mark in your bags. The Marks tab lists hidden ones."
+  -- As wide as the wider label, so the row doesn't shift when it flips.
+  r.hide.fixedWidth = math.max(S.Measure("Hide mark", 12), S.Measure("Show mark", 12)) + 20
   r.where = S.Text(r, 12, C.dim)
   r.where:SetWordWrap(false)
   r.name = S.Text(r, 13)
@@ -169,11 +175,22 @@ function tab.Draw(page, width)
     r.delete:SetShown(canDelete and true or false)
     r.keep:ClearAllPoints()
     r.keep:SetPoint("TOPRIGHT", 0, -8)
+    -- Hide mark: only on items that get a mark in the bags, or whose mark you hid.
+    local hidden = ns.HiddenMarks()[e.id] ~= nil
+    local kind = ns.MarkKind and ns.MarkKind(e.id, e.holding)
+    local showHide = hidden or (kind ~= nil and ns.MarkOn(kind))
+    r.hide.itemID, r.hide.itemName = e.id, item.name
+    r.hide:SetLabel(hidden and "Show mark" or "Hide mark")
+    r.hide:SetWidth(r.hide.fixedWidth)
+    r.hide:SetShown(showHide and true or false)
+    r.hide:ClearAllPoints()
+    r.hide:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
+    local leftOfKeep = showHide and r.hide or r.keep
     r.delete:ClearAllPoints()
-    r.delete:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
+    r.delete:SetPoint("RIGHT", leftOfKeep, "LEFT", -4, 0)
     r.where:SetText(where(e.holding))
     r.where:ClearAllPoints()
-    r.where:SetPoint("RIGHT", canDelete and r.delete or r.keep, "LEFT", -10, 0)
+    r.where:SetPoint("RIGHT", canDelete and r.delete or leftOfKeep, "LEFT", -10, 0)
     r.name:SetText(item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
     r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
     r.name:ClearAllPoints()

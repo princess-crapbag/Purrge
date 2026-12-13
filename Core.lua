@@ -258,6 +258,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     C_Timer.After(3, readProfessions)
     ns.Quests.Init()
     ns.Launcher.Init()
+    ns.RegisterMarks()
     ns.RegisterCategories()
   elseif event == "BAG_UPDATE_DELAYED" then
     ns.ScanBags()
