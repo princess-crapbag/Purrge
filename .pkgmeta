@@ -1,0 +1,23 @@
+# Packaging rules for BigWigsMods/packager, which builds the zip that goes to
+# CurseForge. Same setup as Show Us Your Loot.
+#
+# The repository root is the addon folder, so anything here that isn't the
+# addon has to be named below or it ships to every player.
+
+package-as: Purrge
+
+enable-nolib-creation: no
+
+# Players get the hand-written changelog, not the commit messages.
+manual-changelog:
+    filename: CHANGELOG.md
+    markup-type: markdown
+
+ignore:
+    - .github
+    - .gitignore
+    - .pkgmeta
+    - tools
+    # The logo and the script that draws it belong on the project page.
+    - Art
+    - CURSEFORGE.md

@@ -1,0 +1,44 @@
+name: Release
+
+# Builds the addon zip and uploads it to CurseForge whenever a version tag is
+# pushed. Same setup as Show Us Your Loot. Tag the commit you want released:
+#
+#     git tag v0.1.0
+#     git push origin v0.1.0
+#
+# Requires one repository secret, CF_API_KEY, from the CurseForge account
+# settings under API Tokens. The .toc also needs its X-Curse-Project-ID line,
+# which CurseForge only gives out once the project exists.
+#
+# Nothing here uploads on an ordinary push. Only tags.
+
+on:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+
+    # The packager makes a GitHub release after the CurseForge upload, and
+    # GITHUB_TOKEN is read-only by default; without this the job fails at the
+    # last step even though the addon already shipped.
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check the Lua before shipping it
+        run: |
+          python -m pip install --quiet lupa
+          python tools/check.py
+
+      - name: Package and upload
+        uses: BigWigsMods/packager@master
+        env:
+          CF_API_KEY: ${{ secrets.CF_API_KEY }}
+          GITHUB_OAUTH: ${{ secrets.GITHUB_TOKEN }}
