@@ -23,5 +23,6 @@ CleanUp.lua
 HeadingOut.lua
 TurnIns.lua
 Actions.lua
+Categories.lua
 Tooltip.lua
 Launcher.lua

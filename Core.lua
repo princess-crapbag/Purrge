@@ -41,6 +41,7 @@ function ns.Refresh()
     pending = false
     ns.ClearVerdicts()
     if ns.window and ns.window:IsShown() then ns.window:Redraw() end
+    if ns.UpdateCategories then ns.UpdateCategories() end
   end)
 end
 
@@ -228,6 +229,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     C_Timer.After(3, readProfessions)
     ns.Quests.Init()
     ns.Launcher.Init()
+    ns.RegisterCategories()
   elseif event == "BAG_UPDATE_DELAYED" then
     ns.ScanBags()
     if ns.bankOpen then ns.ScanBank() end
