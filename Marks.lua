@@ -5,23 +5,44 @@
 local _, ns = ...
 local Q, S = ns.Quests, ns.Style
 
+local M = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Mark-"
+local RED = { 1.00, 0.30, 0.26 }
+local BLUE = { 0.56, 0.72, 0.92 }
+
 -- The kinds of mark, in the order the Marks tab lists them.
 ns.MARKS = {
   { key = "accept",  label = "Right-click to accept its quest", on = true,
     tex = "Interface\\GossipFrame\\AvailableQuestIcon", large = true },
-  { key = "notstarted", label = "Quest not started", on = true,
-    tex = "Interface\\GossipFrame\\AvailableQuestIcon" },
-  { key = "turnin",  label = "Turn in now", on = true, tex = "Interface\\RaidFrame\\ReadyCheck-Ready" },
-  { key = "working", label = "Still working on", on = true, tex = "Interface\\COMMON\\Indicator-Yellow" },
-  { key = "delete",  label = "Can delete", on = true, tex = "Interface\\RaidFrame\\ReadyCheck-NotReady" },
-  { key = "sell",    label = "Sell", on = true, tex = "Interface\\MoneyFrame\\UI-GoldIcon" },
-  { key = "call",    label = "Your call, or check", on = true, tex = "Interface\\RaidFrame\\ReadyCheck-Waiting" },
-  { key = "alt",     label = "Send to an alt", on = true,
-    tex = "Interface\\ChatFrame\\ChatFrameExpandArrow", color = { 0.50, 0.82, 0.78 } },
-  { key = "keep",    label = "Keep (keys, Hearthstone…)", on = false, tex = "Interface\\COMMON\\Indicator-Gray" },
+  { key = "notstarted", label = "Quest not started", on = true, tex = M .. "bang", color = { 0.95, 0.82, 0.29 } },
+  { key = "turnin",  label = "Turn in now (crawling outline)", on = true, tex = M .. "ants",
+    color = { 1.00, 0.82, 0.12 }, outline = true },
+  { key = "working", label = "Still working on", on = true, tex = M .. "dot", color = { 0.94, 0.76, 0.29 } },
+  { key = "delete",  label = "Can delete", on = true, tex = M .. "x", color = RED },
+  { key = "sell",    label = "Sell", on = true, tex = M .. "coin", color = RED },
+  { key = "call",    label = "Your call, or check", on = true, tex = M .. "question", color = { 1.00, 0.62, 0.18 } },
+  { key = "alt",     label = "Send to an alt", on = true, tex = M .. "arrow", color = { 0.50, 0.82, 0.78 } },
+  { key = "keep",    label = "Keep (consumables, keys, adventurer prep…)", on = false, tex = M .. "dot", color = BLUE },
 }
 local byKey = {}
 for _, m in ipairs(ns.MARKS) do byKey[m.key] = m end
+
+-- Keep marks show what kind of thing the item is; all of them follow the Keep switch.
+local KEEP_ICONS = {
+  consumable = M .. "flask",
+  key = M .. "key",
+  prep = M .. "pack",
+  other = M .. "dot",
+}
+local HEARTHSTONE = 6948
+
+-- consumable, key, prep (Hearthstone, and items that open a dungeon or summon its boss) or other.
+function ns.KeepKind(v, itemID)
+  local item = v.item or {}
+  if itemID == HEARTHSTONE or (v.why and v.why:find("^Reusable")) then return "prep" end
+  if item.classID == 13 then return "key" end
+  if item.classID == 0 then return "consumable" end
+  return "other"
+end
 
 function ns.MarkOn(key)
   local saved = ns.db.ui.marks and ns.db.ui.marks[key]
@@ -108,22 +129,27 @@ function ns.MarkKind(itemID, holding)
     end
   end
   -- Something you've marked to keep is never "can delete" or "sell".
-  if v.key == "KEPT" then return "keep" end
+  if v.key == "KEPT" then return "keep", ns.KeepKind(v, itemID) end
   if notStarted and v.key ~= "DELETE" then return "notstarted" end
-  return VERDICT_MARK[v.key]
+  local kind = VERDICT_MARK[v.key]
+  if kind == "keep" then return kind, ns.KeepKind(v, itemID) end
+  return kind
 end
 
 ---------------------------------------------------------------------------
 -- Painting the slots
 ---------------------------------------------------------------------------
 
-local marks = {} -- [itemID] = mark kind for this character's held items
+local marks = {} -- [itemID] = { kind, keep variant } for this character's held items
 local slotMarks = {} -- [item button] = our mark frame
 
+-- The kind of mark to draw for an item, and its icon and color; nil when none shows.
 function ns.MarkForItem(itemID)
   if not itemID or ns.HiddenMarks()[itemID] then return nil end
-  local kind = marks[itemID]
-  if kind and ns.MarkOn(kind) then return kind end
+  local m = marks[itemID]
+  if not (m and ns.MarkOn(m[1])) then return nil end
+  local def = byKey[m[1]]
+  return m[1], m[2] and KEEP_ICONS[m[2]] or def.tex, def.color
 end
 
 -- Rebuilt with the categories; returns a string that changes when any mark does.
@@ -132,18 +158,98 @@ function ns.RebuildMarks()
   if not Q.Available() or not Q.ready then return "" end
   local parts = {}
   for itemID, holding in pairs(ns.Holdings()) do
-    local kind = ns.MarkKind(itemID, holding)
+    local kind, variant = ns.MarkKind(itemID, holding)
     if kind then
-      marks[itemID] = kind
-      parts[#parts + 1] = itemID .. "=" .. kind
+      marks[itemID] = { kind, variant }
+      parts[#parts + 1] = itemID .. "=" .. kind .. (variant or "")
     end
   end
   table.sort(parts)
   return table.concat(parts, ",")
 end
 
-local TEX = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Round4.tga"
-local SMALL, LARGE = 15, 26
+local SMALL, LARGE = 16, 26
+local DASH = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Dash-"
+local ANT_GOLD = { 1.00, 0.82, 0.12 }
+local ANT_LINE, ANT_PERIOD, ANT_SPEED = 2, 16, 24 -- pixels thick, pixels per dash, pixels a second
+
+---------------------------------------------------------------------------
+-- The crawling outline: four dashed edges whose dashes slide around the slot.
+---------------------------------------------------------------------------
+
+local antFrames = {} -- [ant frame] = true while shown
+local antOffset = 0
+local driver = CreateFrame("Frame")
+driver:Hide()
+
+local function placeDashes(a)
+  local w, h = a:GetWidth(), a:GetHeight()
+  if w <= 0 or h <= 0 then return end
+  local o = antOffset / ANT_PERIOD
+  local hx, vy = w / ANT_PERIOD, h / ANT_PERIOD
+  -- Clockwise: the top runs right, the right side down, the bottom left, the left side up.
+  a.top:SetTexCoord(-o, hx - o, 0, 1)
+  a.bottom:SetTexCoord(o, hx + o, 0, 1)
+  a.right:SetTexCoord(0, 1, -o, vy - o)
+  a.left:SetTexCoord(0, 1, o, vy + o)
+end
+
+driver:SetScript("OnUpdate", function(_, elapsed)
+  antOffset = (antOffset + elapsed * ANT_SPEED) % ANT_PERIOD
+  local any = false
+  for a in pairs(antFrames) do
+    if a:IsVisible() then placeDashes(a) any = true end
+  end
+  if not any and not next(antFrames) then driver:Hide() end
+end)
+
+local function edge(a, file, layer)
+  local back = a:CreateTexture(nil, "ARTWORK")
+  back:SetColorTexture(0.05, 0.04, 0.02, 1)
+  local t = a:CreateTexture(nil, "OVERLAY")
+  t:SetTexture(DASH .. file, "REPEAT", "REPEAT")
+  if t.SetHorizTile then t:SetHorizTile(true) t:SetVertTile(true) end
+  t:SetVertexColor(ANT_GOLD[1], ANT_GOLD[2], ANT_GOLD[3], 1)
+  return t, back
+end
+
+local function antFrame(m, btn)
+  if m.ants then return m.ants end
+  local a = CreateFrame("Frame", nil, m:GetParent())
+  a:SetFrameLevel(m:GetFrameLevel())
+  a:SetAllPoints(btn)
+  local L = ANT_LINE
+  -- A dark strip under each edge covers the gold quest border, so the gaps between
+  -- dashes read as gaps.
+  local pieces = {}
+  a.top, pieces.top = edge(a, "H")
+  a.bottom, pieces.bottom = edge(a, "H")
+  a.left, pieces.left = edge(a, "V")
+  a.right, pieces.right = edge(a, "V")
+  for _, name in ipairs({ "top", "bottom" }) do
+    for _, t in ipairs({ a[name], pieces[name] }) do
+      t:SetHeight(t == a[name] and L or L + 1)
+      t:SetPoint("LEFT", a, "LEFT", 0, 0)
+      t:SetPoint("RIGHT", a, "RIGHT", 0, 0)
+      t:SetPoint(name == "top" and "TOP" or "BOTTOM", a, name == "top" and "TOP" or "BOTTOM", 0, 0)
+    end
+  end
+  for _, name in ipairs({ "left", "right" }) do
+    for _, t in ipairs({ a[name], pieces[name] }) do
+      t:SetWidth(t == a[name] and L or L + 1)
+      t:SetPoint("TOP", a, "TOP", 0, 0)
+      t:SetPoint("BOTTOM", a, "BOTTOM", 0, 0)
+      t:SetPoint(name == "left" and "LEFT" or "RIGHT", a, name == "left" and "LEFT" or "RIGHT", 0, 0)
+    end
+  end
+  a:SetScript("OnShow", function(self) antFrames[self] = true placeDashes(self) driver:Show() end)
+  a:SetScript("OnHide", function(self) antFrames[self] = nil end)
+  a:SetScript("OnSizeChanged", placeDashes)
+  m.ants = a
+  return a
+end
+
+---------------------------------------------------------------------------
 
 local function markFrame(btn)
   local m = slotMarks[btn]
@@ -151,11 +257,9 @@ local function markFrame(btn)
   local host = btn._textOverlay or btn
   m = CreateFrame("Frame", nil, host)
   m:SetFrameLevel(host:GetFrameLevel() + 2)
-  m.bg = m:CreateTexture(nil, "ARTWORK")
-  m.bg:SetTexture(TEX)
-  if m.bg.SetTextureSliceMargins then m.bg:SetTextureSliceMargins(4, 4, 4, 4) end
-  m.bg:SetVertexColor(0.04, 0.05, 0.06, 0.92)
-  m.bg:SetAllPoints()
+  -- A soft dark edge behind the icon, so it reads on bright items without a box.
+  m.shadow = m:CreateTexture(nil, "ARTWORK")
+  m.shadow:SetVertexColor(0, 0, 0, 0.85)
   m.icon = m:CreateTexture(nil, "OVERLAY")
   slotMarks[btn] = m
   return m
@@ -164,30 +268,44 @@ end
 local function paint(btn, data)
   local info = data and data.info
   local itemID = info and info.itemID
-  local kind = data and data.bag and ns.MarkForItem(itemID)
+  local kind, tex, color
+  if data and data.bag then kind, tex, color = ns.MarkForItem(itemID) end
   local m = slotMarks[btn]
   if not kind then
-    if m then m:Hide() end
+    if m then
+      m:Hide()
+      if m.ants then m.ants:Hide() end
+    end
     return
   end
   m = markFrame(btn)
   local def = byKey[kind]
+  if def.outline then
+    m:Hide()
+    antFrame(m, btn):Show()
+    return
+  end
+  if m.ants then m.ants:Hide() end
   m:ClearAllPoints()
   m.icon:ClearAllPoints()
+  m.shadow:ClearAllPoints()
   if def.large then
     m:SetSize(LARGE, LARGE)
     m:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    m.bg:Hide()
     m.icon:SetAllPoints()
+    m.shadow:Hide()
   else
     m:SetSize(SMALL, SMALL)
     m:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
-    m.bg:Show()
-    m.icon:SetPoint("CENTER")
-    m.icon:SetSize(SMALL - 3, SMALL - 3)
+    m.icon:SetAllPoints()
+    -- The same shape in black, a pixel larger all round, sits behind the icon.
+    m.shadow:SetTexture(tex)
+    m.shadow:SetPoint("TOPLEFT", m, "TOPLEFT", -1, 1)
+    m.shadow:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 1, -1)
+    m.shadow:Show()
   end
-  m.icon:SetTexture(def.tex)
-  local c = def.color or { 1, 1, 1 }
+  m.icon:SetTexture(tex)
+  local c = color or { 1, 1, 1 }
   m.icon:SetVertexColor(c[1], c[2], c[3], 1)
   m:Show()
 end
