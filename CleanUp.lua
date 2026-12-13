@@ -1,0 +1,197 @@
+-- Clean up tab: every item you hold, grouped by verdict, with the reason and what to do.
+
+local _, ns = ...
+local S = ns.Style
+local C = S.colors
+
+local tab = { label = "Clean up" }
+ns.AddTab(tab)
+
+local ACTION_ORDER = { "DELETE", "SELL", "ALT", "OPTIONAL", "CHECK", "CALL", "KEPT", "KEEP" }
+
+local function where(holding)
+  if holding.bags and holding.bank then return "bags + bank" end
+  return holding.bags and "bags" or "bank"
+end
+
+-- Everything held, with verdicts. Returns list, counts, and how many are still loading.
+function ns.AllVerdicts()
+  local list, counts, loading = {}, {}, 0
+  for itemID, holding in pairs(ns.Holdings()) do
+    local v = ns.Verdict(itemID, holding)
+    if v then
+      list[#list + 1] = { id = itemID, v = v, holding = holding }
+      counts[v.key] = (counts[v.key] or 0) + 1
+    else
+      loading = loading + 1
+    end
+  end
+  table.sort(list, function(a, b)
+    local qa, qb = a.v.item.quality or 1, b.v.item.quality or 1
+    if qa ~= qb then return qa > qb end
+    return a.v.item.name < b.v.item.name
+  end)
+  return list, counts, loading
+end
+
+local chips, rows, header = {}, {}, nil
+
+local function chip(page, i)
+  local b = chips[i]
+  if not b then
+    b = S.Button(page, "", function(self)
+      ns.db.ui.filter = self.key
+      ns.window:Redraw()
+    end, 12)
+    chips[i] = b
+  end
+  return b
+end
+
+local function row(page, i)
+  local r = rows[i]
+  if r then return r end
+  r = CreateFrame("Frame", nil, page)
+  r.line = r:CreateTexture(nil, "ARTWORK")
+  r.line:SetColorTexture(unpack(C.line))
+  r.line:SetPoint("TOPLEFT")
+  r.line:SetPoint("TOPRIGHT")
+  r.line:SetHeight(1)
+  r.icon = CreateFrame("Button", nil, r)
+  r.icon:SetSize(28, 28)
+  r.icon:SetPoint("TOPLEFT", 0, -7)
+  r.icon.tex = r.icon:CreateTexture(nil, "ARTWORK")
+  r.icon.tex:SetAllPoints()
+  r.icon:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(self.itemID)
+    GameTooltip:Show()
+  end)
+  r.icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  r.keep = S.Button(r, "Keep", function(self) ns.KeepDialog(self.itemID, self.itemName) end, 12)
+  r.delete = S.Button(r, "Delete", function(self) ns.ConfirmDelete(self.itemID) end, 12)
+  r.delete.textColor = { 1.00, 0.55, 0.50, 1 }
+  r.where = S.Text(r, 12, C.dim)
+  r.where:SetWordWrap(false)
+  r.name = S.Text(r, 13)
+  r.name:SetWordWrap(false)
+  r.why = S.Text(r, 12, C.dim)
+  rows[i] = r
+  return r
+end
+
+function tab.Draw(page, width)
+  local list, counts, loading = ns.AllVerdicts()
+
+  -- Pick a filter: the saved one, else the first group with something to do.
+  local filter = ns.db.ui.filter
+  if not filter or not counts[filter] then
+    filter = nil
+    for _, key in ipairs(ACTION_ORDER) do
+      if counts[key] then filter = key break end
+    end
+  end
+
+  -- Verdict chips
+  local shown = {}
+  for i, key in ipairs(ACTION_ORDER) do
+    local b = chip(page, i)
+    local def = ns.VERDICT[key]
+    b.key = key
+    b:SetLabel((counts[key] or 0) .. "  " .. def.label)
+    b.textColor = { def.color[1], def.color[2], def.color[3], 1 }
+    b:SetOn(key == filter, { def.color[1], def.color[2], def.color[3], 1 })
+    b:SetEnabled(counts[key] ~= nil)
+    shown[#shown + 1] = b
+  end
+  local y = S.Flow(shown, page, width, 0, 0, 4) + 14
+
+  -- Group header with its one-click action
+  if not header then
+    header = CreateFrame("Frame", nil, page)
+    header.text = S.Text(header, 14)
+    header.text:SetWordWrap(false)
+    header.action = S.Button(header, "", function(self) if self.run then self.run() end end, 12)
+    header.action:SetPoint("TOPRIGHT")
+    header.text:SetPoint("TOPLEFT", 0, -4)
+    header.text:SetPoint("RIGHT", header.action, "LEFT", -10, 0)
+  end
+  header:ClearAllPoints()
+  header:SetPoint("TOPLEFT", 0, -y)
+  header:SetSize(width, 26)
+  header:Show()
+
+  local group, value, inBags = {}, 0, 0
+  for _, e in ipairs(list) do
+    if e.v.key == filter then
+      group[#group + 1] = e
+      value = value + (e.v.item.sellPrice or 0) * e.v.count
+      if e.holding.bags then inBags = inBags + 1 end
+    end
+  end
+  local def = filter and ns.VERDICT[filter]
+  if def then
+    header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
+    local text = def.label .. " · " .. #group .. (#group == 1 and " item" or " items")
+    if filter == "SELL" and value > 0 then text = text .. " · about " .. ns.Money(value) end
+    header.text:SetText(text)
+  else
+    header.text:SetTextColor(unpack(C.dim))
+    header.text:SetText(loading > 0 and "Reading your items…" or "Nothing in your bags yet.")
+  end
+  header.action:Hide()
+  header.action.run = nil
+  if filter == "SELL" and inBags > 0 then
+    header.action:SetLabel(ns.merchantOpen and ("Sell the " .. math.min(inBags, 12) .. " in your bags") or "Talk to a vendor to sell")
+    header.action:SetEnabled(ns.merchantOpen and not ns.bankOpen)
+    header.action.tip = "Sells up to 12 at a time, so every sale stays in the vendor's buyback tab."
+    header.action.run = function() ns.SellGroup(group) end
+    header.action:Show()
+  end
+  y = y + 30
+
+  -- Rows
+  local used = 0
+  for _, e in ipairs(group) do
+    used = used + 1
+    local r = row(page, used)
+    local item = e.v.item
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r:SetWidth(width)
+    r.icon.itemID = e.id
+    r.icon.tex:SetTexture(item.icon)
+    r.keep.itemID, r.keep.itemName = e.id, item.name
+    r.keep:SetLabel(e.v.mark and "Kept" or "Keep")
+    r.keep:SetOn(e.v.mark ~= nil)
+    r.delete.itemID = e.id
+    local canDelete = e.holding.bags and (filter == "DELETE" or filter == "SELL" or filter == "OPTIONAL" or filter == "CALL")
+    r.delete:SetShown(canDelete and true or false)
+    r.keep:ClearAllPoints()
+    r.keep:SetPoint("TOPRIGHT", 0, -8)
+    r.delete:ClearAllPoints()
+    r.delete:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
+    r.where:SetText(where(e.holding))
+    r.where:ClearAllPoints()
+    r.where:SetPoint("RIGHT", canDelete and r.delete or r.keep, "LEFT", -10, 0)
+    r.name:SetText(item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
+    r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
+    r.name:ClearAllPoints()
+    r.name:SetPoint("TOPLEFT", 38, -12)
+    r.name:SetPoint("RIGHT", r.where, "LEFT", -10, 0)
+    r.why:ClearAllPoints()
+    r.why:SetPoint("TOPLEFT", 38, -34)
+    r.why:SetWidth(width - 38)
+    r.why:SetText(e.v.why)
+    local h = 34 + r.why:GetStringHeight() + 8
+    r:SetHeight(h)
+    r:Show()
+    y = y + h
+  end
+  for i = used + 1, #rows do rows[i]:Hide() end
+
+  if loading > 0 and def then
+    y = y + 8
+  end
+  return y + 8
+end

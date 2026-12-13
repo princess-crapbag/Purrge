@@ -1,0 +1,49 @@
+-- Tooltip: one line with the verdict and its reason, on every item tooltip.
+
+local _, ns = ...
+
+local function addLine(tooltip, itemID)
+  if not itemID or not ns.db then return end
+  local holding = ns.Holdings()[itemID]
+  local v = ns.Verdict(itemID, holding)
+  if not v then return end
+  local def = ns.VERDICT[v.key]
+  local r, g, b = def.color[1], def.color[2], def.color[3]
+  tooltip:AddLine(" ")
+  tooltip:AddLine(def.label .. ": " .. v.why, r, g, b, true)
+  -- For a live quest item, say where it goes.
+  if v.live and v.rels and v.rels[1] then
+    for _, rel in ipairs(v.rels) do
+      local st = ns.Quests.Status(rel.q)
+      if st == "log" or st == "open" then
+        local fin = ns.Quests.Finisher(rel.q)
+        local zone = ns.Quests.NormalizeArea(rel.q.zone)
+        local text = zone and ns.Quests.ZoneName(zone) or nil
+        if fin and fin.area then
+          text = (text and text ~= ns.Quests.ZoneName(fin.area)) and (text .. " · turn in at " .. (fin.name or "the quest giver") .. ", " .. ns.Quests.ZoneName(fin.area))
+            or (ns.Quests.ZoneName(fin.area) .. (fin.name and (" · " .. fin.name) or ""))
+        end
+        if text then tooltip:AddLine(text, 0.62, 0.59, 0.54, true) end
+        break
+      end
+    end
+  end
+  tooltip:Show()
+end
+
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
+  TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
+    if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
+    local itemID = data and data.id
+    if not itemID and tooltip.GetItem then
+      local _, link = tooltip:GetItem()
+      itemID = link and C_Item.GetItemInfoInstant(link)
+    end
+    pcall(addLine, tooltip, itemID)
+  end)
+else
+  GameTooltip:HookScript("OnTooltipSetItem", function(tooltip)
+    local _, link = tooltip:GetItem()
+    if link then pcall(addLine, tooltip, (C_Item.GetItemInfoInstant(link))) end
+  end)
+end

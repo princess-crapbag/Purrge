@@ -1,0 +1,146 @@
+-- Style: flat dark panels with one small 4px corner radius on everything.
+
+local _, ns = ...
+local S = {}
+ns.Style = S
+
+local ROUND = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Round4.tga"
+local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+
+S.colors = {
+  bg     = { 0.078, 0.094, 0.110, 0.97 },
+  panel  = { 0.106, 0.129, 0.149, 1 },
+  line   = { 0.173, 0.208, 0.239, 1 },
+  text   = { 0.925, 0.902, 0.847, 1 },
+  dim    = { 0.616, 0.592, 0.541, 1 },
+  gold   = { 0.941, 0.757, 0.294, 1 },
+  teal   = { 0.498, 0.820, 0.780, 1 },
+  orange = { 1.000, 0.624, 0.180, 1 },
+  grey   = { 0.725, 0.706, 0.659, 1 },
+  hover  = { 0.150, 0.180, 0.205, 1 },
+}
+local C = S.colors
+
+local function rounded(parent, layer, sub)
+  local t = parent:CreateTexture(nil, layer, nil, sub)
+  t:SetTexture(ROUND)
+  if t.SetTextureSliceMargins then
+    t:SetTextureSliceMargins(4, 4, 4, 4)
+    if t.SetTextureSliceMode then t:SetTextureSliceMode(Enum.UITextureSliceMode and Enum.UITextureSliceMode.Stretched or 0) end
+  end
+  return t
+end
+
+-- A rounded box: a border color behind a fill inset by one pixel.
+function S.Box(frame, fill, border)
+  if not frame.fbcBorder then
+    frame.fbcBorder = rounded(frame, "BACKGROUND", 0)
+    frame.fbcBorder:SetAllPoints()
+    frame.fbcFill = rounded(frame, "BACKGROUND", 1)
+    frame.fbcFill:SetPoint("TOPLEFT", 1, -1)
+    frame.fbcFill:SetPoint("BOTTOMRIGHT", -1, 1)
+  end
+  fill, border = fill or C.panel, border or C.line
+  frame.fbcBorder:SetVertexColor(unpack(border))
+  frame.fbcFill:SetVertexColor(unpack(fill))
+end
+
+function S.Text(parent, size, color, layer)
+  local fs = parent:CreateFontString(nil, layer or "OVERLAY")
+  fs:SetFont(FONT, size or 13, "")
+  fs:SetTextColor(unpack(color or C.text))
+  fs:SetJustifyH("LEFT")
+  fs:SetJustifyV("TOP")
+  fs:SetWordWrap(true)
+  return fs
+end
+
+-- How wide a string draws, for sizing buttons to their words (never guessed).
+local measure
+function S.Measure(text, size)
+  if not measure then
+    measure = UIParent:CreateFontString(nil, "OVERLAY")
+    measure:Hide()
+  end
+  measure:SetFont(FONT, size or 13, "")
+  measure:SetText(text)
+  local width = measure.GetUnboundedStringWidth and measure:GetUnboundedStringWidth() or measure:GetStringWidth()
+  return math.ceil(width)
+end
+
+-- A flat button sized to its label. Pass a color for a filled ("on") look.
+function S.Button(parent, label, onClick, size)
+  local b = CreateFrame("Button", nil, parent)
+  b.label = S.Text(b, size or 13)
+  b.label:SetPoint("CENTER")
+  b.label:SetWordWrap(false)
+  b.size = size or 13
+  function b:SetLabel(text)
+    self.label:SetText(text)
+    self:SetSize(S.Measure(text, self.size) + 20, self.size + 13)
+  end
+  function b:SetOn(on, color)
+    self.on = on
+    self.onColor = color or C.gold
+    self:Paint()
+  end
+  function b:Paint()
+    if not self:IsEnabled() then
+      S.Box(self, C.panel, C.line)
+      self.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3], 0.6)
+    elseif self.on then
+      S.Box(self, self.onColor, self.onColor)
+      self.label:SetTextColor(0.106, 0.078, 0.031, 1)
+    else
+      S.Box(self, self.hovered and C.hover or C.panel, self.dashed and C.dim or C.line)
+      self.label:SetTextColor(unpack(self.textColor or C.text))
+    end
+  end
+  b:SetScript("OnEnter", function(self)
+    self.hovered = true
+    self:Paint()
+    if self.tip then
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end
+  end)
+  b:SetScript("OnLeave", function(self)
+    self.hovered = false
+    self:Paint()
+    if self.tip then GameTooltip:Hide() end
+  end)
+  b:SetScript("OnEnable", function(self) self:Paint() end)
+  b:SetScript("OnDisable", function(self) self:Paint() end)
+  if onClick then b:SetScript("OnClick", onClick) end
+  b:SetLabel(label)
+  b:Paint()
+  return b
+end
+
+-- Lay buttons left to right, wrapping at width. Returns the height used.
+function S.Flow(buttons, parent, width, x0, y0, gap)
+  gap = gap or 4
+  local x, y, rowH = x0 or 0, y0 or 0, 0
+  for _, b in ipairs(buttons) do
+    local w, h = b:GetWidth(), b:GetHeight()
+    if x > (x0 or 0) and x + w > width then
+      x = x0 or 0
+      y = y + rowH + gap
+      rowH = 0
+    end
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
+    b:Show()
+    x = x + w + gap
+    rowH = math.max(rowH, h)
+  end
+  return y + rowH - (y0 or 0)
+end
+
+-- Item quality color.
+function S.QualityColor(quality)
+  local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or 1]
+  if c then return { c.r, c.g, c.b, 1 } end
+  return C.text
+end

@@ -1,0 +1,306 @@
+-- Verdict: one plain answer per item, and the reason in a sentence.
+
+local _, ns = ...
+local Q = ns.Quests
+
+-- Verdict keys, their labels and colors, in the order the window lists them.
+ns.VERDICTS = {
+  { key = "DELETE",   label = "Delete",       color = { 1.00, 0.42, 0.37 } },
+  { key = "SELL",     label = "Sell",         color = { 0.73, 0.71, 0.66 } },
+  { key = "ALT",      label = "Send to alt",  color = { 0.71, 0.55, 1.00 } },
+  { key = "OPTIONAL", label = "Optional",     color = { 0.44, 0.71, 1.00 } },
+  { key = "CHECK",    label = "Check",        color = { 1.00, 0.62, 0.18 } },
+  { key = "CALL",     label = "Your call",    color = { 0.91, 0.83, 0.42 } },
+  { key = "KEPT",     label = "Kept by you",  color = { 0.94, 0.76, 0.29 } },
+  { key = "KEEP",     label = "Keep",         color = { 0.94, 0.76, 0.29 } },
+}
+ns.VERDICT = {}
+for i, v in ipairs(ns.VERDICTS) do v.order = i ns.VERDICT[v.key] = v end
+-- Notes are written with the page's words; map them.
+local NOTE_KEY = { ["SEND TO ALT"] = "ALT", ["YOUR CALL"] = "CALL" }
+
+local RECIPE_PROF = { [1] = "Leatherworking", [2] = "Tailoring", [3] = "Engineering", [4] = "Blacksmithing",
+  [5] = "Cooking", [6] = "Alchemy", [7] = "First Aid", [8] = "Enchanting", [9] = "Fishing" }
+
+local function money(copper)
+  copper = copper or 0
+  if copper <= 0 then return "nothing" end
+  local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+  local parts = {}
+  if g > 0 then parts[#parts + 1] = g .. "g" end
+  if s > 0 then parts[#parts + 1] = s .. "s" end
+  if c > 0 and g == 0 then parts[#parts + 1] = c .. "c" end
+  return table.concat(parts, " ")
+end
+ns.Money = money
+
+local function joinNames(names)
+  if #names <= 1 then return names[1] end
+  return table.concat(names, ", ", 1, #names - 1) .. " or " .. names[#names]
+end
+
+local function sendTo(what, profs)
+  local who = ns.WhoHas(unpack(profs))
+  local profText = joinNames(profs):gsub(" or ", " or ")
+  if #who > 0 then
+    return "ALT", what .. ": mail it to " .. joinNames(who) .. " (" .. profText .. ")."
+  end
+  return "CALL", what .. " for " .. profText .. ". None of your other characters with it has logged in with this addon yet, so sell it or hold it."
+end
+
+-- Read the item's tooltip for "Already known" (pets, toys, recipes you've learned).
+local knownCache = {}
+local function alreadyKnown(itemID, holding)
+  if knownCache[itemID] ~= nil then return knownCache[itemID] end
+  local entry = (holding.bags or (ns.bankOpen and holding.bank))
+  local slot = entry and entry.slots and entry.slots[1]
+  if not (slot and C_TooltipInfo and C_TooltipInfo.GetBagItem) then return nil end
+  local ok, data = pcall(C_TooltipInfo.GetBagItem, slot[1], slot[2])
+  local known = false
+  if ok and data and data.lines then
+    for _, line in ipairs(data.lines) do
+      if line.leftText == ITEM_SPELL_KNOWN then known = true break end
+    end
+  end
+  knownCache[itemID] = known
+  return known
+end
+
+---------------------------------------------------------------------------
+-- Quest part of the verdict. Returns verdict, reason, quest list, and whether it is a live need.
+---------------------------------------------------------------------------
+
+local function questVerdict(itemID, classID, count)
+  if not Q.Available() then return nil end
+  local rels, anyAtAll = Q.ForItem(itemID)
+  local isQuestItem = classID == 12
+  for _, r in ipairs(rels) do
+    if r.how == "starts" then isQuestItem = true end
+  end
+  if #rels == 0 then
+    if isQuestItem and anyAtAll then
+      return "DELETE", "Only characters of another race or class can use the quest it's for.", rels
+    end
+    if isQuestItem and Q.ready then
+      return "CHECK", "No quest database knows what this is for yet. Keep it until you find out.", rels
+    end
+    return nil
+  end
+
+  -- In the log, or the next step of a chain that is underway: keep, and say so.
+  for _, r in ipairs(rels) do
+    local st = Q.Status(r.q)
+    if st == "log" then
+      if r.how == "starts" then
+        -- Some starters are handed in with the quest, so while it's in the log, keep it.
+        return "KEEP", "It started " .. r.q.name .. ", which is in your quest log. Keep it until you turn that in.", rels, "log"
+      end
+      return "KEEP", "Needed for " .. r.q.name .. ", which is in your quest log.", rels, "log"
+    end
+  end
+  for _, r in ipairs(rels) do
+    if Q.Status(r.q) == "open" and r.how ~= "starts" then
+      local pre = Q.ChainUnderway(r.q)
+      if pre then
+        local preInfo = Q.Info(pre)
+        return "KEEP", "The next step of your chain, " .. r.q.name .. ", needs it (" .. (preInfo and preInfo.name or "the step before") .. " is in your quest log).", rels, "chain"
+      end
+    end
+  end
+
+  local open = {}
+  for _, r in ipairs(rels) do
+    local st = Q.Status(r.q)
+    if st == "open" then open[#open + 1] = r end
+  end
+
+  -- Handed to you by a quest that's neither in your log nor done: you dropped that quest.
+  local allGiven = #open > 0
+  for _, r in ipairs(open) do
+    if r.how ~= "given" then allGiven = false end
+  end
+  if allGiven then
+    return "CHECK", "It came from " .. open[1].q.name .. ", which isn't in your quest log and isn't done. If you abandoned it, delete this: taking the quest again gives you a new one.", rels
+  end
+
+  if #open == 0 then
+    if not isQuestItem then return nil end
+    local r = rels[1]
+    local st = Q.Status(r.q)
+    if r.how == "starts" and st == "log" then
+      return "DELETE", "You've already started " .. r.q.name .. " with it.", rels
+    end
+    if st == "closed" then
+      return "DELETE", "It was for " .. r.q.name .. ", which you can no longer get: you did the other version.", rels
+    end
+    return "DELETE", "It was for " .. r.q.name .. ", which you've turned in.", rels
+  end
+
+  -- Quests you haven't started. Trade goods for far-off quests (cloth donations and the like)
+  -- are judged as trade goods instead.
+  if not isQuestItem then return nil end
+  -- Keep it when the quest is ahead of you or right at your level; otherwise it's optional.
+  local level = ns.Me().level or 1
+  for _, r in ipairs(open) do
+    if (r.q.reqLevel or 0) > level then
+      return "KEEP", "For " .. r.q.name .. ", which you can pick up at level " .. r.q.reqLevel .. ".", rels, "open"
+    end
+  end
+  for _, r in ipairs(open) do
+    if (r.q.level or 0) >= level - 4 then
+      return "KEEP", "You haven't done " .. r.q.name .. " yet, and it's at your level.", rels, "open"
+    end
+  end
+  local r = open[1]
+  local gray = Q.Trivial(r.q) and " It's gray for you now." or ""
+  return "OPTIONAL", "Only for " .. r.q.name .. " (level " .. (r.q.level or "?") .. "), which you haven't started." .. gray .. " Keep it only if you want that quest.", rels, "open"
+end
+
+---------------------------------------------------------------------------
+-- Everything else, by type.
+---------------------------------------------------------------------------
+
+local function typeVerdict(itemID, item, holding)
+  local me = ns.Me()
+  local level = me.level or 1
+  local quality, classID, subID = item.quality or 1, item.classID, item.subclassID
+  local req, sell = item.reqLevel or 0, item.sellPrice or 0
+
+  if quality == 0 then return "SELL", "Gray item, only worth vendoring (" .. money(sell) .. ")." end
+  if itemID == 6265 then return "KEEP", "Soul shards. Keep 10 to 15 and let the rest go." end
+  if classID == 13 then return "KEEP", "Key: it opens a dungeon or door." end
+
+  if classID == 1 then
+    if level < 60 then return "KEEP", "Bag. Equip it, or sell it once you have bigger bags." end
+    return "CALL", "Spare bag. Sells for " .. money(sell) .. ", or give it to a lower-level character."
+  end
+
+  if classID == 9 then
+    local prof = RECIPE_PROF[subID]
+    if alreadyKnown(itemID, holding) then
+      if prof then
+        local who = ns.WhoHas(prof)
+        if #who > 0 then return "ALT", "You already know this recipe. Mail it to " .. joinNames(who) .. " (" .. prof .. ") or sell it." end
+      end
+      return "SELL", "You already know this recipe. Sell it on the auction house."
+    end
+    if prof and ns.HasProfession(prof) then return "KEEP", "Learn it (" .. prof .. "), then it's gone from your bags." end
+    if prof then
+      local v, why = sendTo(prof .. " recipe", { prof })
+      return v, why
+    end
+    return "SELL", "A recipe nobody on your account uses. Sell it on the auction house."
+  end
+
+  if classID == 0 then
+    local trivialItem = level >= 30 and req > 0 and level - req >= 25
+    if subID == 5 then
+      if trivialItem then return "SELL", "Low-level food or drink. Your level " .. level .. " character has much better." end
+      return "KEEP", "Food or drink at your level."
+    end
+    if subID == 1 or subID == 2 or subID == 3 or subID == 4 or subID == 7 then
+      if trivialItem then return "SELL", "Low-level potion, scroll or bandage. Too weak for this character now." end
+      return "KEEP", "Potion, scroll or bandage you can still use."
+    end
+    return "KEEP", "Something you can use."
+  end
+
+  if classID == 2 or classID == 4 then
+    if item.bindType == 1 and req == 0 and quality >= 3 then
+      return "CALL", "Bind-on-pickup gear. If you no longer wear it, vendor it for " .. money(sell) .. "."
+    end
+    if req > 0 and level - req >= 10 then
+      return "SELL", "Gear for level " .. req .. ". You're " .. level .. ". Vendor it for " .. money(sell) .. " or put it on the auction house."
+    end
+    if quality >= 2 and level < req then return "KEEP", "An upgrade for later: you can wear it at level " .. req .. "." end
+    if quality <= 1 and level >= 5 then return "SELL", "White gear. Vendor it for " .. money(sell) .. "." end
+    return "CALL", "Gear" .. (req > 0 and (" for level " .. req) or "") .. ". Keep it if you wear it or plan to. Otherwise vendor it for " .. money(sell) .. "."
+  end
+
+  if classID == 7 then
+    if subID == 9 then
+      if ns.HasProfession("Alchemy") then return "KEEP", "Herb for your Alchemy." end
+      return sendTo("Herb", { "Alchemy" })
+    end
+    if subID == 5 then
+      if ns.HasProfession("Tailoring") then return "KEEP", "Cloth for your Tailoring." end
+      return sendTo("Cloth", { "Tailoring" })
+    end
+    if subID == 6 then
+      if ns.HasProfession("Leatherworking") then return "KEEP", "Leather for your Leatherworking." end
+      return sendTo("Leather", { "Leatherworking" })
+    end
+    if subID == 7 then
+      if ns.HasProfession("Blacksmithing") or ns.HasProfession("Engineering") or ns.HasProfession("Mining") then
+        return "KEEP", "Metal or stone for your crafting."
+      end
+      return sendTo("Metal or stone", { "Blacksmithing", "Engineering", "Mining" })
+    end
+    if subID == 12 then
+      if ns.HasProfession("Enchanting") then return "KEEP", "Material for your Enchanting." end
+      return sendTo("Enchanting material", { "Enchanting" })
+    end
+    if subID == 8 then
+      if ns.HasProfession("Cooking") then return "KEEP", "Cooking ingredient." end
+      return sendTo("Cooking ingredient", { "Cooking" })
+    end
+    return "KEEP", "A crafting material."
+  end
+
+  if classID == 5 then return "KEEP", "Reagent." end
+
+  if classID == 15 then
+    if alreadyKnown(itemID, holding) then
+      return "DELETE", "You've already learned this, so the item itself does nothing more. Delete it or vendor it for " .. money(sell) .. "."
+    end
+    return "KEEP", "Miscellaneous item: a pet, toy or Forever item."
+  end
+
+  return "CALL", "No rule covers this kind of item. Your call."
+end
+
+---------------------------------------------------------------------------
+-- Public: verdict for an item this character holds (or would hold).
+---------------------------------------------------------------------------
+
+local cache = {}
+function ns.ClearVerdicts() wipe(cache) wipe(knownCache) end
+
+-- Returns a table { key, why, rels, live, item } or nil while the item's info loads.
+function ns.Verdict(itemID, holding)
+  local cached = cache[itemID]
+  if cached then return cached end
+  holding = holding or ns.Holdings()[itemID] or {}
+
+  local name, link, quality, _, reqLevel, _, _, _, _, icon, sellPrice, classID, subclassID, bindType =
+    C_Item.GetItemInfo(itemID)
+  if not name then
+    if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
+    return nil
+  end
+  local item = { name = name, link = link, quality = quality, reqLevel = reqLevel, icon = icon,
+    sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType }
+  local count = ((holding.bags and holding.bags.count) or 0) + ((holding.bank and holding.bank.count) or 0)
+
+  local v = { item = item, count = count }
+  local mark = ns.KeepMark(itemID)
+  local qKey, qWhy, rels, live = questVerdict(itemID, classID, count)
+  v.rels, v.live = rels or {}, live
+
+  if mark then
+    v.key = "KEPT"
+    v.why = mark.note and ('You marked it: "' .. mark.note .. '"') or "You marked it to keep."
+    v.mark = mark
+  elseif qKey == "KEEP" and (live == "log" or live == "chain") then
+    v.key, v.why = qKey, qWhy
+  elseif ns.Notes[itemID] then
+    local note = ns.Notes[itemID]
+    v.key, v.why = NOTE_KEY[note[1]] or note[1], note[2]
+  elseif qKey then
+    v.key, v.why = qKey, qWhy
+  else
+    v.key, v.why = typeVerdict(itemID, item, holding)
+  end
+  cache[itemID] = v
+  return v
+end

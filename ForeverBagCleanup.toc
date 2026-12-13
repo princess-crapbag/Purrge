@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: Forever Bag Cleanup
+## Notes: Says plainly what to keep, sell, send to an alt or delete, and which quest items to bring where you're heading.
+## Author: Aimee
+## Version: 0.1.0
+## Category: Bags & Inventory
+## Dependencies: QuestieDB
+## OptionalDeps: TomTom, EllesmereUIBags
+## SavedVariables: ForeverBagCleanupDB
+## IconTexture: Interface\Icons\INV_Misc_Bag_10
+## AddonCompartmentFunc: ForeverBagCleanup_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: ForeverBagCleanup_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: ForeverBagCleanup_OnCompartmentLeave
+
+ZoneData.lua
+Notes.lua
+Core.lua
+Quests.lua
+Verdict.lua
+Style.lua
+Window.lua
+CleanUp.lua
+HeadingOut.lua
+Actions.lua
+Tooltip.lua
+Launcher.lua
