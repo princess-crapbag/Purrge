@@ -4,6 +4,7 @@
 ## Author: Aimee
 ## Version: 0.1.0
 ## Category: Bags & Inventory
+## X-License: All Rights Reserved
 ## Dependencies: QuestieDB
 ## OptionalDeps: TomTom, EllesmereUIBags
 ## SavedVariables: PurrgeDB
