@@ -75,6 +75,63 @@ local function build()
     f.tabButtons[i] = b
   end
 
+  -- Search, at the right end of the tab row: shared by every tab.
+  local box = CreateFrame("EditBox", nil, f)
+  box:SetAutoFocus(false)
+  box:SetFont(STANDARD_TEXT_FONT, 13, "")
+  box:SetTextColor(unpack(C.text))
+  box:SetTextInsets(26, 24, 0, 0)
+  box:SetHeight(26)
+  -- Wide enough for its hint, measured, and never into the tabs.
+  local want = 26 + S.Measure("Search items and quests", 12) + 24 + 8
+  box:SetWidth(math.min(math.max(want, 200), W - PAD - x - 12))
+  box:SetPoint("TOPRIGHT", -PAD, -50)
+  S.Box(box, C.panel, C.line)
+  box.glass = box:CreateTexture(nil, "OVERLAY")
+  box.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
+  box.glass:SetSize(14, 14)
+  box.glass:SetPoint("LEFT", 8, -1)
+  box.glass:SetVertexColor(unpack(C.dim))
+  box.hint = S.Text(box, 12, C.dim)
+  box.hint:SetWordWrap(false)
+  box.hint:SetPoint("LEFT", 26, 0)
+  box.hint:SetPoint("RIGHT", -24, 0)
+  box.hint:SetText("Search items and quests")
+  box.clear = CreateFrame("Button", nil, box)
+  box.clear:SetSize(18, 18)
+  box.clear:SetPoint("RIGHT", -4, 0)
+  box.clear.x = S.Text(box.clear, 13, C.dim)
+  box.clear.x:SetPoint("CENTER")
+  box.clear.x:SetText("x")
+  box.clear:SetScript("OnEnter", function(self) self.x:SetTextColor(unpack(C.text)) end)
+  box.clear:SetScript("OnLeave", function(self) self.x:SetTextColor(unpack(C.dim)) end)
+  box.clear:SetScript("OnClick", function() box:SetText("") box:ClearFocus() end)
+  local pending
+  box:SetScript("OnTextChanged", function(self)
+    local text = self:GetText()
+    local empty = text == ""
+    self.hint:SetShown(empty and not self:HasFocus())
+    self.clear:SetShown(not empty)
+    S.Box(self, C.panel, empty and C.line or C.gold)
+    ns.SetSearch(text)
+    -- Redraw once typing pauses, not on every key.
+    if pending then pending:Cancel() end
+    pending = C_Timer.NewTimer(0.15, function()
+      pending = nil
+      f.scroll:SetVerticalScroll(0)
+      f:Redraw()
+    end)
+  end)
+  box:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
+  box:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
+  box:SetScript("OnEscapePressed", function(self)
+    if self:GetText() ~= "" then self:SetText("") end
+    self:ClearFocus()
+  end)
+  box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+  box.clear:Hide()
+  f.search = box
+
   -- The page: a scroll frame whose child each tab draws into.
   local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
   scroll:SetPoint("TOPLEFT", PAD, -86)

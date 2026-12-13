@@ -188,7 +188,8 @@ function S.QuestLine(parent)
     self.questID, self.clickable = questID, clickable and true or false
     local nameColor = clickable and C.gold or C.dim
     self.text:SetWidth(width)
-    self.text:SetText("|cff" .. hex(nameColor) .. name .. "|r" .. (details and details ~= "" and (" · " .. details) or ""))
+    local hi = ns.Hi or function(t) return t end
+    self.text:SetText(hi("|cff" .. hex(nameColor) .. name .. "|r" .. (details and details ~= "" and (" · " .. details) or "")))
     -- The underline runs under the name only, as far as the first line goes.
     self.under:ClearAllPoints()
     self.under:SetPoint("TOPLEFT", self.text, "TOPLEFT", 0, -14)

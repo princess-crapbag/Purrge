@@ -40,7 +40,11 @@ local function chip(page, i)
   local b = chips[i]
   if not b then
     b = S.Button(page, "", function(self)
-      ns.db.ui.filter = self.key
+      if ns.SearchTerm() then
+        searchFilter = searchFilter ~= self.key and self.key or nil
+      else
+        ns.db.ui.filter = self.key
+      end
       ns.window:Redraw()
     end, 12)
     chips[i] = b
@@ -89,8 +93,26 @@ local function row(page, i)
   return r
 end
 
+local searchFilter -- while searching, a verdict chip narrows the results; nil = all
+
 function tab.Draw(page, width)
   local list, counts, loading = ns.AllVerdicts()
+  local searching = ns.SearchTerm() ~= nil
+  if searching then
+    local found, n = {}, {}
+    for _, e in ipairs(list) do
+      local how, q = ns.SearchItem(e.id, e.v)
+      if how then
+        e.how, e.matchQuest = how, q
+        found[#found + 1] = e
+        n[e.v.key] = (n[e.v.key] or 0) + 1
+      end
+    end
+    list, counts = found, n
+    if searchFilter and not counts[searchFilter] then searchFilter = nil end
+  else
+    searchFilter = nil
+  end
 
   -- Pick a filter: the saved one, else the first group with something to do.
   local filter = ns.db.ui.filter
@@ -109,7 +131,7 @@ function tab.Draw(page, width)
     b.key = key
     b:SetLabel((counts[key] or 0) .. "  " .. def.label)
     b.textColor = { def.color[1], def.color[2], def.color[3], 1 }
-    b:SetOn(key == filter, { def.color[1], def.color[2], def.color[3], 1 })
+    b:SetOn(key == (searching and searchFilter or filter), { def.color[1], def.color[2], def.color[3], 1 })
     b:SetEnabled(counts[key] ~= nil)
     shown[#shown + 1] = b
   end
@@ -132,14 +154,23 @@ function tab.Draw(page, width)
 
   local group, value, inBags = {}, 0, 0
   for _, e in ipairs(list) do
-    if e.v.key == filter then
+    if (searching and (not searchFilter or e.v.key == searchFilter)) or (not searching and e.v.key == filter) then
       group[#group + 1] = e
       value = value + (e.v.item.sellPrice or 0) * e.v.count
       if e.holding.bags then inBags = inBags + 1 end
     end
   end
   local def = filter and ns.VERDICT[filter]
-  if def then
+  if searching then
+    def = searchFilter and ns.VERDICT[searchFilter]
+    if def then
+      header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
+    else
+      header.text:SetTextColor(unpack(C.text))
+    end
+    local what = #group == 0 and "Nothing matches" or (#group .. (#group == 1 and " item matches" or " items match"))
+    header.text:SetText(what .. " \"" .. ns.SearchTerm() .. "\"" .. (def and (" · " .. def.label) or ""))
+  elseif def then
     header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
     local text = def.label .. " · " .. #group .. (#group == 1 and " item" or " items")
     if filter == "SELL" and value > 0 then text = text .. " · about " .. ns.Money(value) end
@@ -150,7 +181,7 @@ function tab.Draw(page, width)
   end
   header.action:Hide()
   header.action.run = nil
-  if filter == "SELL" and inBags > 0 then
+  if not searching and filter == "SELL" and inBags > 0 then
     header.action:SetLabel(ns.merchantOpen and ("Sell the " .. math.min(inBags, 12) .. " in your bags") or "Talk to a vendor to sell")
     header.action:SetEnabled(ns.merchantOpen and not ns.bankOpen)
     header.action.tip = "Sells up to 12 at a time, so every sale stays in the vendor's buyback tab."
@@ -174,7 +205,8 @@ function tab.Draw(page, width)
     r.keep:SetLabel(e.v.mark and "Kept" or "Keep")
     r.keep:SetOn(e.v.mark ~= nil)
     r.delete.itemID = e.id
-    local canDelete = e.holding.bags and (filter == "DELETE" or filter == "SELL" or filter == "OPTIONAL" or filter == "CALL")
+    local k = searching and e.v.key or filter
+    local canDelete = e.holding.bags and (k == "DELETE" or k == "SELL" or k == "OPTIONAL" or k == "CALL")
     r.delete:SetShown(canDelete and true or false)
     r.keep:ClearAllPoints()
     r.keep:SetPoint("TOPRIGHT", 0, -8)
@@ -198,7 +230,7 @@ function tab.Draw(page, width)
     r.where:SetText(where(e.holding))
     r.where:ClearAllPoints()
     r.where:SetPoint("RIGHT", canDelete and r.delete or leftOfKeep, "LEFT", -10, 0)
-    r.name:SetText(item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
+    r.name:SetText(ns.Hi(item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
     r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", 38, -12)
@@ -206,7 +238,13 @@ function tab.Draw(page, width)
     r.why:ClearAllPoints()
     r.why:SetPoint("TOPLEFT", 38, -34)
     r.why:SetWidth(width - 38)
-    r.why:SetText(e.v.why)
+    local why = e.v.why or ""
+    if searching and e.how == "quest" and e.matchQuest then
+      local st = ns.Quests.Status(e.matchQuest)
+      local where = st == "log" and "in your log" or st == "done" and "done" or "not started"
+      why = "|cfff0c14bMatches quest:|r " .. e.matchQuest.name .. " (" .. where .. ") · " .. why
+    end
+    r.why:SetText(ns.Hi(why))
     local h = 34 + r.why:GetStringHeight() + 8
     r:SetHeight(h)
     r:Show()

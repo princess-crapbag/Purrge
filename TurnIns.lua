@@ -278,7 +278,50 @@ function tab.Draw(page, width)
 
   local route = ns.TurnInRoute()
   local stopCount = 0
-  for _, leg in ipairs(route.legs) do stopCount = stopCount + #leg.stops end
+  for _, leg in ipairs(route.legs) do
+    for _, stop in ipairs(leg.stops) do
+      stopCount = stopCount + 1
+      stop.num = stopCount -- numbers stay as on the full route while searching
+    end
+  end
+
+  -- Searching: only quests whose name or items match, and the stops that have one.
+  local searching = ns.SearchTerm() ~= nil
+  local shownStops = stopCount
+  if searching then
+    local function questMatches(q)
+      if ns.SearchMatch(q.name) then return true end
+      for _, it in ipairs(q.items or {}) do
+        if ns.SearchMatch(it.name) then return true end
+      end
+    end
+    local legs = {}
+    shownStops = 0
+    for _, leg in ipairs(route.legs) do
+      local stops = {}
+      for _, stop in ipairs(leg.stops) do
+        local quests = {}
+        for _, q in ipairs(stop.quests) do
+          if questMatches(q) then quests[#quests + 1] = q end
+        end
+        if #quests > 0 then
+          local copy = {}
+          for k, v in pairs(stop) do copy[k] = v end
+          copy.quests = quests
+          stops[#stops + 1] = copy
+        end
+      end
+      if #stops > 0 then
+        legs[#legs + 1] = { continent = leg.continent, stops = stops }
+        shownStops = shownStops + #stops
+      end
+    end
+    local unplaced = {}
+    for _, q in ipairs(route.unplaced or {}) do
+      if questMatches(q) then unplaced[#unplaced + 1] = q end
+    end
+    route = { legs = legs, unplaced = unplaced, ready = route.ready, notReady = route.notReady }
+  end
 
   local top = page.top
   if not top then
@@ -297,6 +340,9 @@ function tab.Draw(page, width)
   top:SetWidth(width)
   if route.ready == 0 then
     top.text:SetText("Nothing in your quest log is ready to turn in yet.")
+  elseif searching then
+    top.text:SetText(shownStops == 0 and ("No stop matches \"" .. ns.SearchTerm() .. "\"")
+      or (shownStops .. " of " .. stopCount .. " stops match \"" .. ns.SearchTerm() .. "\""))
   else
     top.text:SetText(route.ready .. " ready to turn in · " .. stopCount .. (stopCount == 1 and " stop" or " stops") .. " · " .. #route.legs .. (#route.legs == 1 and " continent" or " continents"))
   end
@@ -324,7 +370,7 @@ function tab.Draw(page, width)
   end
   for _, r in ipairs(leave.list) do r:Hide() end
   leave:Hide()
-  if stopCount > 0 then
+  if shownStops > 0 then
     local needs = ns.RouteBankItems(route)
     leave:ClearAllPoints()
     leave:SetPoint("TOPLEFT", 0, -y)
@@ -402,7 +448,7 @@ function tab.Draw(page, width)
     box.title:SetText(leg.continent .. " · " .. #leg.stops .. (#leg.stops == 1 and " stop" or " stops"))
     local inner = 34
     for _, stop in ipairs(leg.stops) do
-      n, num = n + 1, num + 1
+      n, num = n + 1, stop.num or (num + 1)
       local r = stopRow(n)
       r:SetParent(box)
       r:ClearAllPoints()

@@ -143,8 +143,8 @@ function tab.Draw(page, width)
   y = y + 22
   local list = {}
   for itemID, pick in pairs(ns.MarkPicks()) do
-    list[#list + 1] = { id = itemID, pick = pick,
-      name = pick.name or C_Item.GetItemInfo(itemID) or ("Item " .. itemID) }
+    local name = pick.name or C_Item.GetItemInfo(itemID) or ("Item " .. itemID)
+    if ns.SearchMatch(name) then list[#list + 1] = { id = itemID, pick = pick, name = name } end
   end
   table.sort(list, function(a, b) return a.name < b.name end)
   for i, e in ipairs(list) do
@@ -152,7 +152,7 @@ function tab.Draw(page, width)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetSize(width, ROW_H - 4)
-    r.name:SetText(e.name)
+    r.name:SetText(ns.Hi(e.name))
     r.what:SetText(pickLabel(e.pick))
     local tex, color = ns.MarkLook(e.pick.kind, e.pick.variant)
     if tex then
@@ -172,7 +172,8 @@ function tab.Draw(page, width)
   hiddenNone:SetPoint("TOPLEFT", 0, -y)
   hiddenNone:SetWidth(width)
   if #list == 0 then
-    hiddenNone:SetText("None. To change one item's mark, use the Mark button on its row in Clean up.")
+    hiddenNone:SetText(ns.SearchTerm() and ("None match \"" .. ns.SearchTerm() .. "\".")
+      or "None. To change one item's mark, use the Mark button on its row in Clean up.")
     hiddenNone:Show()
     y = y + hiddenNone:GetStringHeight()
   else

@@ -18,6 +18,7 @@ Core.lua
 Quests.lua
 Verdict.lua
 Style.lua
+Search.lua
 Window.lua
 CleanUp.lua
 HeadingOut.lua

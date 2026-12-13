@@ -113,7 +113,7 @@ local function addRow(parent, y, width, e)
   r:ClearAllPoints()
   r:SetPoint("TOPLEFT", 12, -y)
   r:SetWidth(width)
-  r.name:SetText(e.v.item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
+  r.name:SetText(ns.Hi(e.v.item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
   r.name:SetTextColor(unpack(S.QualityColor(e.v.item.quality)))
   if e.holding.bags then
     r.tag:SetText(e.holding.bank and "bags + bank" or "in bags")
@@ -216,7 +216,11 @@ function tab.Draw(page, width)
   end
 
   local bring, grab, onWay, canBank = {}, {}, {}, {}
+  local searching = ns.SearchTerm() ~= nil
   for _, e in ipairs(items) do
+    if searching and not ns.SearchItem(e.id, e.v) then
+      -- Not shown while searching; the buttons move only what's shown.
+    else
     local here, nearby = false, false
     for _, area in ipairs(e.placeList) do
       if set[area] then here = true elseif near[area] then nearby = true end
@@ -227,6 +231,7 @@ function tab.Draw(page, width)
       onWay[#onWay + 1] = e
     elseif e.holding.bags then
       canBank[#canBank + 1] = e
+    end
     end
   end
 
@@ -271,7 +276,7 @@ function tab.Draw(page, width)
       s.empty:ClearAllPoints()
       s.empty:SetPoint("TOPLEFT", 12, -inner)
       s.empty:SetWidth(width - 24)
-      s.empty:SetText(d.empty)
+      s.empty:SetText(searching and ("Nothing here matches \"" .. ns.SearchTerm() .. "\".") or d.empty)
       inner = inner + s.empty:GetStringHeight() + 12
     else
       s.empty:Hide()
