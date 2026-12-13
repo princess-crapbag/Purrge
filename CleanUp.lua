@@ -84,6 +84,8 @@ local function row(page, i)
   r.mark.label:ClearAllPoints()
   r.mark.label:SetPoint("LEFT", r.mark.icon, "RIGHT", 6, 0)
   r.mark.fixedWidth = 10 + 12 + 6 + S.Measure("Mark", 12) + 10
+  r.wowhead = S.Button(r, "Wowhead", function(self) ns.ShowWowhead(self.itemID, self.itemName) end, 12)
+  r.wowhead.tip = "Shows this item's Wowhead link, ready to copy into your browser."
   r.where = S.Text(r, 12, C.dim)
   r.where:SetWordWrap(false)
   r.name = S.Text(r, 13)
@@ -222,8 +224,11 @@ function tab.Draw(page, width)
     else
       r.mark.icon:Hide()
     end
+    r.wowhead.itemID, r.wowhead.itemName = e.id, item.name
+    r.wowhead:ClearAllPoints()
+    r.wowhead:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
     r.mark:ClearAllPoints()
-    r.mark:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
+    r.mark:SetPoint("RIGHT", r.wowhead, "LEFT", -4, 0)
     local leftOfKeep = r.mark
     r.delete:ClearAllPoints()
     r.delete:SetPoint("RIGHT", leftOfKeep, "LEFT", -4, 0)

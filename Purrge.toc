@@ -32,5 +32,6 @@ Actions.lua
 Marks.lua
 MarkPicker.lua
 Categories.lua
+Wowhead.lua
 Tooltip.lua
 Launcher.lua

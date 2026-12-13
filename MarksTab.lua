@@ -179,5 +179,47 @@ function tab.Draw(page, width)
   else
     hiddenNone:Hide()
   end
-  return y + 12
+  y = y + 12
+
+  -- The Wowhead link key.
+  local wh = page.wowhead
+  if not wh then
+    wh = CreateFrame("Frame", nil, page)
+    wh.head = S.Text(wh, 13)
+    wh.head:SetPoint("TOPLEFT")
+    wh.head:SetText("Wowhead link")
+    wh.text = S.Text(wh, 12, C.dim)
+    wh.text:SetPoint("TOPLEFT", 0, -22)
+    wh.key = S.Button(wh, "", function(self)
+      self:SetLabel("Press a key…")
+      self:SetOn(true)
+      ns.CaptureKey(function(key)
+        if key then ns.db.ui.wowheadKey = key end
+        ns.Refresh()
+      end)
+    end, 12)
+    wh.key.tip = "Click, then press the key you want, with Ctrl, Alt or Shift if you like. Escape keeps the one you have."
+    wh.reset = S.Button(wh, "Reset", function()
+      ns.db.ui.wowheadKey = nil
+      ns.Refresh()
+    end, 12)
+    page.wowhead = wh
+  end
+  wh:ClearAllPoints()
+  wh:SetPoint("TOPLEFT", 0, -y)
+  wh:SetWidth(width)
+  wh.text:SetWidth(width)
+  wh.text:SetText("Hover any item and press this key to get its Wowhead link, ready to copy into your browser. "
+    .. "Clean up rows have a Wowhead button too.")
+  local ky = 22 + wh.text:GetStringHeight() + 8
+  wh.key:SetLabel(ns.KeyText(ns.WowheadKey()))
+  wh.key:SetOn(false)
+  wh.key:ClearAllPoints()
+  wh.key:SetPoint("TOPLEFT", 0, -ky)
+  wh.reset:SetShown(ns.db.ui.wowheadKey ~= nil)
+  wh.reset:ClearAllPoints()
+  wh.reset:SetPoint("LEFT", wh.key, "RIGHT", 6, 0)
+  wh:SetHeight(ky + wh.key:GetHeight())
+  wh:Show()
+  return y + ky + wh.key:GetHeight() + 12
 end

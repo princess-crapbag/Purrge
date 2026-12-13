@@ -2,6 +2,14 @@
 
 local _, ns = ...
 
+-- The Wowhead key, said under every item, and the item it would look up.
+function ns.WowheadHint(tooltip, itemID)
+  if not itemID then return end
+  ns.WowheadHover(itemID, (tooltip:GetItem()))
+  tooltip:AddLine(ns.KeyText(ns.WowheadKey()) .. ": Wowhead link", 0.62, 0.59, 0.54)
+  tooltip:Show()
+end
+
 local function addLine(tooltip, itemID)
   if not itemID or not ns.db then return end
   local holding = ns.Holdings()[itemID]
@@ -40,10 +48,15 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
       itemID = link and C_Item.GetItemInfoInstant(link)
     end
     pcall(addLine, tooltip, itemID)
+    if tooltip == GameTooltip then pcall(ns.WowheadHint, tooltip, itemID) end
   end)
 else
   GameTooltip:HookScript("OnTooltipSetItem", function(tooltip)
     local _, link = tooltip:GetItem()
-    if link then pcall(addLine, tooltip, (C_Item.GetItemInfoInstant(link))) end
+    if link then
+      local itemID = C_Item.GetItemInfoInstant(link)
+      pcall(addLine, tooltip, itemID)
+      pcall(ns.WowheadHint, tooltip, itemID)
+    end
   end)
 end
