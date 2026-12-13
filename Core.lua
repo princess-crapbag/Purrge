@@ -56,6 +56,35 @@ local function initDB()
   db.keeps = db.keeps or {}
   db.ui = db.ui or {}
   ns.db = db
+
+  -- Forever's character names are one word ("Apparently"); the first saved data used the
+  -- two-word names other addons show ("Apparently Aimee"). Fold those into the game's names.
+  -- Collect first: adding keys to a table while walking it with pairs isn't safe.
+  local oldChars, oldKeeps = {}, {}
+  for key in pairs(db.chars) do
+    if key:match("^%S+%s") then oldChars[#oldChars + 1] = key end
+  end
+  for key in pairs(db.keeps) do
+    if key:match("^%S+%s.-%-%d+$") then oldKeeps[#oldKeeps + 1] = key end
+  end
+  for _, key in ipairs(oldChars) do
+    local char, first = db.chars[key], key:match("^(%S+)")
+    local target = db.chars[first]
+    if target then
+      if not target.profs then target.profs = char.profs end
+    else
+      db.chars[first] = char
+    end
+    db.chars[key] = nil
+  end
+  for _, key in ipairs(oldKeeps) do
+    local mark = db.keeps[key]
+    local first, itemID = key:match("^(%S+)%s.-%-(%d+)$")
+    local newKey = first .. "-" .. itemID
+    mark.char = first
+    if not db.keeps[newKey] then db.keeps[newKey] = mark end
+    db.keeps[key] = nil
+  end
 end
 
 function ns.CharName() return UnitName("player") end
