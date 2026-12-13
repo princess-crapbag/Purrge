@@ -9,27 +9,80 @@ local Q = ns.Quests
 local tab = { label = "Heading out" }
 ns.AddTab(tab)
 
--- Quest items this character holds that a quest still wants: { id, v, holding, places = {area=true}, quests = {...}, active }
+---------------------------------------------------------------------------
+-- Skip for now: quests you aren't doing this run, per character, by quest name.
+-- { [name] = { ids = {questID, ...}, inLog = true when it was in your log } }
+-- A skip lasts until you bring it back, or a quest that was in your log leaves it.
+---------------------------------------------------------------------------
+
+function ns.Skips()
+  ns.db.ui.skip = ns.db.ui.skip or {}
+  local all = ns.db.ui.skip
+  local mine = all[ns.CharName()] or {}
+  all[ns.CharName()] = mine
+  return mine
+end
+
+function ns.SkipQuest(name, rels)
+  local ids, inLog = {}, false
+  for _, r in ipairs(rels) do
+    if r.q.name == name then
+      ids[#ids + 1] = r.q.id
+      if Q.Status(r.q) == "log" then inLog = true end
+    end
+  end
+  ns.Skips()[name] = { ids = ids, inLog = inLog }
+  ns.Refresh()
+end
+
+function ns.UnskipQuest(name)
+  if name then ns.Skips()[name] = nil else wipe(ns.Skips()) end
+  ns.Refresh()
+end
+
+-- Drop skips whose quest was in your log and no longer is (turned in or abandoned).
+local function tidySkips()
+  for name, skip in pairs(ns.Skips()) do
+    if skip.inLog then
+      local still = false
+      for _, id in ipairs(skip.ids or {}) do
+        if Q.InLog(id) then still = true break end
+      end
+      if not still then ns.Skips()[name] = nil end
+    end
+  end
+end
+
+-- Quest items this character holds that a quest still wants:
+-- { id, v, holding, places = {area=true}, placeList, quests = {rel...}, skipped = {rel...}, active, allPlaces }
+-- quests and places leave out skipped quests; allPlaces counts them too.
 function ns.PendingQuestItems()
+  tidySkips()
+  local skips = ns.Skips()
   local out = {}
   for itemID, holding in pairs(ns.Holdings()) do
     local v = ns.Verdict(itemID, holding)
     if v and v.live and v.rels then
-      local e = { id = itemID, v = v, holding = holding, places = {}, quests = {}, placeList = {} }
+      local e = { id = itemID, v = v, holding = holding, places = {}, quests = {}, placeList = {}, skipped = {}, allPlaces = {} }
       for _, r in ipairs(v.rels) do
         local st = Q.Status(r.q)
         if st == "log" or st == "open" then
-          e.quests[#e.quests + 1] = r
-          if st == "log" then e.active = true end
-          for _, area in ipairs(Q.Places(r.q)) do
-            if not e.places[area] then
-              e.places[area] = true
-              e.placeList[#e.placeList + 1] = area
+          for _, area in ipairs(Q.Places(r.q)) do e.allPlaces[area] = true end
+          if skips[r.q.name] then
+            e.skipped[#e.skipped + 1] = r
+          else
+            e.quests[#e.quests + 1] = r
+            if st == "log" then e.active = true end
+            for _, area in ipairs(Q.Places(r.q)) do
+              if not e.places[area] then
+                e.places[area] = true
+                e.placeList[#e.placeList + 1] = area
+              end
             end
           end
         end
       end
-      if #e.quests > 0 then out[#out + 1] = e end
+      if #e.quests > 0 or #e.skipped > 0 then out[#out + 1] = e end
     end
   end
   table.sort(out, function(a, b) return a.v.item.name < b.v.item.name end)
@@ -122,8 +175,11 @@ local function addRow(parent, y, width, e)
     r.tag:SetText("in bank")
     r.tag:SetTextColor(unpack(C.orange))
   end
-  -- One line per quest; the ones in your log open it when clicked.
+  -- One line per quest, each with Skip for now; the ones in your log open it when clicked.
   for _, l in ipairs(r.qlines) do l:Hide() end
+  r.skips = r.skips or {}
+  for _, b in ipairs(r.skips) do b:Hide() end
+  local skipW = S.Measure("Skip for now", 12) + 20
   local qy, seen, n = 28, {}, 0
   for _, rel in ipairs(e.quests) do
     if not seen[rel.q.name] then
@@ -134,8 +190,34 @@ local function addRow(parent, y, width, e)
       if not line then line = S.QuestLine(r) r.qlines[n] = line end
       line:ClearAllPoints()
       line:SetPoint("TOPLEFT", 0, -qy)
-      qy = qy + line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width) + 6
+      local skip = r.skips[n]
+      if not skip then
+        skip = S.Button(r, "Skip for now", function(self) ns.SkipQuest(self.questName, self.rels) end, 12)
+        skip.tip = "Not doing this quest this run: its items leave this trip until you bring it back."
+        r.skips[n] = skip
+      end
+      skip.questName, skip.rels = rel.q.name, e.quests
+      skip:SetWidth(skipW)
+      skip:ClearAllPoints()
+      skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(qy - 4))
+      skip:Show()
+      local lh = line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
+      qy = qy + math.max(lh, 18) + 8
     end
+  end
+  if n == 0 then
+    -- Every quest for this item is skipped.
+    n = 1
+    local line = r.qlines[1]
+    if not line then line = S.QuestLine(r) r.qlines[1] = line end
+    line:ClearAllPoints()
+    line:SetPoint("TOPLEFT", 0, -qy)
+    local names = {}
+    for _, rel in ipairs(e.skipped) do names[rel.q.name] = true end
+    local list = {}
+    for name in pairs(names) do list[#list + 1] = name end
+    table.sort(list)
+    qy = qy + line:Set(nil, "Skipped for now", table.concat(list, ", "), false, width) + 6
   end
   local h = qy + 2
   r:SetHeight(h)
@@ -154,6 +236,76 @@ local function slotsOf(list, where)
   return slots
 end
 
+-- Skipped for now: one line per skipped quest, with the items you hold for it.
+local skippedBox
+local function drawSkipped(page, y, width, items)
+  local byName, order = {}, {}
+  for _, e in ipairs(items) do
+    for _, rel in ipairs(e.skipped) do
+      local name = rel.q.name
+      if not byName[name] then byName[name] = {} order[#order + 1] = name end
+      byName[name][e.v.item.name] = true
+    end
+  end
+  for name in pairs(ns.Skips()) do
+    if not byName[name] then byName[name] = {} order[#order + 1] = name end
+  end
+  if not skippedBox then
+    skippedBox = CreateFrame("Frame", nil, page)
+    skippedBox.title = S.Text(skippedBox, 14, C.grey)
+    skippedBox.title:SetWordWrap(false)
+    skippedBox.title:SetPoint("TOPLEFT", 12, -10)
+    skippedBox.all = S.Button(skippedBox, "Bring all back", function() ns.UnskipQuest(nil) end, 12)
+    skippedBox.all:SetPoint("TOPRIGHT", -10, -6)
+    skippedBox.title:SetPoint("RIGHT", skippedBox.all, "LEFT", -10, 0)
+    skippedBox.rows = {}
+  end
+  local box = skippedBox
+  for _, r in ipairs(box.rows) do r:Hide() end
+  if #order == 0 then box:Hide() return y end
+  table.sort(order)
+  box:SetParent(page)
+  box:ClearAllPoints()
+  box:SetPoint("TOPLEFT", 0, -y)
+  box:SetWidth(width)
+  S.Box(box, C.panel, C.line)
+  box.title:SetText("Skipped for now · " .. #order)
+  local backW = S.Measure("Bring back", 12) + 20
+  local inner = 38
+  for i, name in ipairs(order) do
+    local r = box.rows[i]
+    if not r then
+      r = CreateFrame("Frame", nil, box)
+      r.line = r:CreateTexture(nil, "ARTWORK")
+      r.line:SetColorTexture(unpack(C.line))
+      r.line:SetPoint("TOPLEFT")
+      r.line:SetPoint("TOPRIGHT")
+      r.line:SetHeight(1)
+      r.back = S.Button(r, "Bring back", function(self) ns.UnskipQuest(self.questName) end, 12)
+      r.back:SetPoint("TOPRIGHT", 0, -6)
+      r.text = S.Text(r, 12, C.dim)
+      r.text:SetPoint("TOPLEFT", 0, -8)
+      box.rows[i] = r
+    end
+    r.back.questName = name
+    r.back:SetWidth(backW)
+    local items = {}
+    for item in pairs(byName[name]) do items[#items + 1] = item end
+    table.sort(items)
+    r.text:SetWidth(width - 24 - backW - 10)
+    r.text:SetText(ns.Hi(name) .. (#items > 0 and ("|n|cff9d978a" .. table.concat(items, ", ") .. "|r") or ""))
+    local h = math.max(r.text:GetStringHeight(), 18) + 14
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 12, -inner)
+    r:SetSize(width - 24, h)
+    r:Show()
+    inner = inner + h
+  end
+  box:SetHeight(inner + 6)
+  box:Show()
+  return y + inner + 6 + 8
+end
+
 function tab.Draw(page, width)
   rowCount = 0
   local items = ns.PendingQuestItems()
@@ -167,8 +319,11 @@ function tab.Draw(page, width)
       if e.active then active[area] = true end
     end
   end
-  -- Forget picks that no longer have anything.
-  for area in pairs(set) do if not count[area] then set[area] = nil end end
+  -- Forget picks that no longer have anything, skipped quests included, so a pick
+  -- comes back with its quests when you bring them back.
+  local anyAt = {}
+  for _, e in ipairs(items) do for area in pairs(e.allPlaces) do anyAt[area] = true end end
+  for area in pairs(set) do if not anyAt[area] then set[area] = nil end end
   local near = {}
   for area in pairs(set) do
     for _, n in ipairs(Q.Neighbors(area)) do
@@ -212,7 +367,7 @@ function tab.Draw(page, width)
   for _, s in ipairs(sections) do s:Hide() end
   for _, r in ipairs(rows) do r:Hide() end
   if not next(set) then
-    return y + 8
+    return drawSkipped(page, y, width, items) + 8
   end
 
   local bring, grab, onWay, canBank = {}, {}, {}, {}
@@ -289,5 +444,6 @@ function tab.Draw(page, width)
     s:Show()
     y = y + inner + 8
   end
+  y = drawSkipped(page, y, width, items)
   return y + 4
 end
