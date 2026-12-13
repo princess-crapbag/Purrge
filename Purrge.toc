@@ -5,6 +5,7 @@
 ## Version: 0.1.0
 ## Category: Bags & Inventory
 ## X-License: All Rights Reserved
+## X-Curse-Project-ID: 1873276
 ## Dependencies: QuestieDB
 ## OptionalDeps: TomTom, EllesmereUIBags
 ## SavedVariables: PurrgeDB
