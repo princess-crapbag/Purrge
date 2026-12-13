@@ -97,6 +97,56 @@ local function chosen()
   return mine
 end
 
+-- The places you picked, as a route for the world map. A place only skipped quests
+-- point to stays off it. Dungeons sit on their entrance, picking the entrance in a
+-- zone you also picked, or where you are, when there are two.
+function ns.HeadingOutRoute()
+  local set = chosen()
+  local byArea = {}
+  for _, e in ipairs(ns.PendingQuestItems()) do
+    for _, area in ipairs(e.placeList) do
+      if set[area] then
+        local stop = byArea[area]
+        if not stop then
+          stop = { area = area, label = Q.ZoneName(area), items = {}, quests = {}, seenQ = {} }
+          byArea[area] = stop
+        end
+        stop.items[#stop.items + 1] = e.v.item.name
+        for _, rel in ipairs(e.quests) do
+          if not stop.seenQ[rel.q.name] then
+            for _, p in ipairs(Q.Places(rel.q)) do
+              if p == area then
+                stop.seenQ[rel.q.name] = true
+                stop.quests[#stop.quests + 1] = { name = rel.q.name }
+                break
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
+  local list = {}
+  for area, stop in pairs(byArea) do
+    local doors = ns.Data.entrance[area]
+    if doors then
+      local pick = doors[1]
+      for _, d in ipairs(doors) do
+        if set[d[1]] or (here and ns.Data.uiMap[d[1]] == here) then pick = d break end
+      end
+      stop.mapArea, stop.x, stop.y = pick[1], pick[2], pick[3]
+    elseif ns.Data.uiMap[area] then
+      stop.mapArea = area
+    end
+    if stop.mapArea then
+      table.sort(stop.items)
+      list[#list + 1] = stop
+    end
+  end
+  return { legs = ns.OrderStops(list) }
+end
+
 local chips, rows, sections = {}, {}, {}
 
 local function chip(page, i)
@@ -363,6 +413,11 @@ function tab.Draw(page, width)
   end
   for i = #places + 1, #chips do chips[i]:Hide() end
   y = y + S.Flow(buttons, page, width, 0, y, 4) + 14
+  if next(set) then
+    y = y + ns.RouteMapButton(page, "headout", 0, y) + 14
+  elseif page.routeMapButton then
+    page.routeMapButton:Hide()
+  end
 
   for _, s in ipairs(sections) do s:Hide() end
   for _, r in ipairs(rows) do r:Hide() end

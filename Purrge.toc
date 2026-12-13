@@ -25,6 +25,8 @@ Window.lua
 CleanUp.lua
 HeadingOut.lua
 TurnIns.lua
+RouteMap.lua
+RouteMap.xml
 MarksTab.lua
 Actions.lua
 Marks.lua

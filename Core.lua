@@ -42,6 +42,7 @@ function ns.Refresh()
     ns.ClearVerdicts()
     if ns.window and ns.window:IsShown() then ns.window:Redraw() end
     if ns.UpdateCategories then ns.UpdateCategories() end
+    if ns.RefreshRouteMap then ns.RefreshRouteMap() end
   end)
 end
 

@@ -1,0 +1,362 @@
+-- The route on the world map: numbered gold pins for each stop, joined by a dashed
+-- line in route order. One route at a time, from Turn-ins or from Heading out.
+
+local _, ns = ...
+local S = ns.Style
+local C = S.colors
+local D = ns.Data
+
+local PIN = "PurrgeRoutePinTemplate"
+local MEDIA = "Interface\\AddOns\\Purrge\\Media\\"
+local DASH, GAP, MAX_DASHES = 7, 5, 400
+
+---------------------------------------------------------------------------
+-- Which route shows
+---------------------------------------------------------------------------
+
+-- "turnin", "headout" or nil.
+function ns.RouteMapShown()
+  return ns.db and ns.db.ui and ns.db.ui.routeMap
+end
+
+local provider
+function ns.SetRouteMap(which)
+  ns.db.ui.routeMap = which
+  ns.RefreshRouteMap()
+  ns.Refresh()
+end
+
+local OTHER = { turnin = "Heading out", headout = "Turn-ins" }
+
+-- The "Show this route on the world map" button for a tab. Returns its height.
+function ns.RouteMapButton(parent, which, x, y)
+  local b = parent.routeMapButton
+  if not b then
+    b = S.Button(parent, "Show this route on the world map", function(self)
+      ns.SetRouteMap(ns.RouteMapShown() ~= self.which and self.which or nil)
+    end, 12)
+    parent.routeMapButton = b
+  end
+  b.which = which
+  local on = ns.RouteMapShown() == which
+  b:SetOn(on)
+  if on then
+    b.tip = "On: open your world map to see numbered pins and a dashed line for this route. Click to take it off."
+  elseif ns.RouteMapShown() then
+    b.tip = "Puts this route on your world map instead of the " .. OTHER[which] .. " one."
+  else
+    b.tip = "Puts numbered pins and a dashed line for this route on your world map. Hover a pin for what it's for."
+  end
+  b:ClearAllPoints()
+  b:SetPoint("TOPLEFT", x, -y)
+  b:Show()
+  return b:GetHeight()
+end
+
+local cached
+local function route()
+  if cached == nil then
+    local which = ns.RouteMapShown()
+    local r
+    if which == "turnin" and ns.TurnInRoute then r = ns.TurnInRoute()
+    elseif which == "headout" and ns.HeadingOutRoute then r = ns.HeadingOutRoute() end
+    cached = r or false
+  end
+  return cached or nil
+end
+
+function ns.RefreshRouteMap()
+  cached = nil
+  if provider and WorldMapFrame and WorldMapFrame:IsShown() then provider:RefreshAllData() end
+end
+
+---------------------------------------------------------------------------
+-- Placing a stop on whatever map is open
+---------------------------------------------------------------------------
+
+local function onMap(x, y) return x and y and x >= 0 and x <= 1 and y >= 0 and y <= 1 end
+
+-- Where a point {map, x, y} (0 to 1) sits on mapID, or nil when it's not on it.
+local function project(map, x, y, mapID)
+  if map == mapID then return x, y end
+  if C_Map.GetMapRectOnMap then
+    local ok, minX, maxX, minY, maxY = pcall(C_Map.GetMapRectOnMap, map, mapID)
+    if ok and minX and maxX and maxX > minX and maxY > minY then
+      local px, py = minX + (maxX - minX) * x, minY + (maxY - minY) * y
+      if onMap(px, py) then return px, py end
+    end
+  end
+  if C_Map.GetWorldPosFromMapPos and C_Map.GetMapPosFromWorldPos and CreateVector2D then
+    local ok, cont, world = pcall(C_Map.GetWorldPosFromMapPos, map, CreateVector2D(x, y))
+    if ok and cont and world then
+      local ok2, _, pos = pcall(C_Map.GetMapPosFromWorldPos, cont, world, mapID)
+      if ok2 and pos then
+        local px, py = pos:GetXY()
+        if onMap(px, py) then return px, py end
+      end
+    end
+  end
+end
+
+-- A stop inside a dungeon sits on the dungeon's entrance: the one in a zone the route
+-- also visits, when it has two.
+local function stopPoint(stop, zones)
+  local map = D.uiMap[stop.mapArea or stop.area]
+  if map then return map, (stop.x or 50) / 100, (stop.y or 50) / 100 end
+  local doors = D.entrance[stop.area]
+  if not doors then return end
+  local pick = doors[1]
+  for _, d in ipairs(doors) do
+    if zones[d[1]] then pick = d break end
+  end
+  map = D.uiMap[pick[1]]
+  if map then return map, pick[2] / 100, pick[3] / 100 end
+end
+
+---------------------------------------------------------------------------
+-- Pins
+---------------------------------------------------------------------------
+
+local pin = {}
+PurrgeRoutePinMixin = pin
+
+local function build(self)
+  self.edge = self:CreateTexture(nil, "BACKGROUND")
+  self.edge:SetTexture(MEDIA .. "Round4")
+  self.edge:SetVertexColor(0.106, 0.078, 0.031, 1)
+  self.edge:SetPoint("TOPLEFT", -2, 2)
+  self.edge:SetPoint("BOTTOMRIGHT", 2, -2)
+  self.fill = self:CreateTexture(nil, "ARTWORK")
+  self.fill:SetTexture(MEDIA .. "Round4")
+  self.fill:SetVertexColor(unpack(C.gold))
+  self.fill:SetAllPoints()
+  self.glow = self:CreateTexture(nil, "HIGHLIGHT")
+  self.glow:SetTexture(MEDIA .. "Round4")
+  self.glow:SetVertexColor(1, 1, 1, 0.35)
+  self.glow:SetAllPoints()
+  self.num = self:CreateFontString(nil, "OVERLAY")
+  self.num:SetFont(STANDARD_TEXT_FONT, 12, "")
+  self.num:SetTextColor(0.106, 0.078, 0.031, 1)
+  self.num:SetPoint("CENTER", 0, 0)
+  self:SetScript("OnEnter", self.OnMouseEnter)
+  self:SetScript("OnLeave", self.OnMouseLeave)
+  self:SetScript("OnMouseUp", function(f, button)
+    if button == "LeftButton" and f.stop and ns.WaypointStop(f.stop) then
+      ns.Print("Waypoint set: " .. (f.stop.label or f.stop.who) .. ".")
+    end
+  end)
+  self.built = true
+end
+
+function pin:OnAcquired(info)
+  if not self.built then build(self) end
+  self.stop, self.n, self.nextStop, self.nextN = info.stop, info.n, info.nextStop, info.nextN
+  self.num:SetText(info.n)
+  if self.UseFrameLevelType then pcall(self.UseFrameLevelType, self, "PIN_FRAME_LEVEL_TOPMOST") end
+  if self.SetScalingLimits then self:SetScalingLimits(1, 1, 1.25) end
+  self:SetPosition(info.x, info.y)
+end
+
+function pin:OnReleased()
+  self.stop, self.nextStop = nil, nil
+  if MapCanvasPinMixin and MapCanvasPinMixin.OnReleased then MapCanvasPinMixin.OnReleased(self) end
+end
+
+local function stopName(stop) return stop.label or stop.who or "?" end
+
+function pin:OnMouseEnter()
+  local stop = self.stop
+  if not stop then return end
+  GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+  GameTooltip:SetText(self.n .. " · " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
+  if stop.who then GameTooltip:AddLine(ns.Quests.ZoneName(stop.area), C.dim[1], C.dim[2], C.dim[3]) end
+  for _, q in ipairs(stop.quests or {}) do GameTooltip:AddLine(q.name, 1, 1, 1) end
+  if stop.items and #stop.items > 0 then
+    GameTooltip:AddLine(table.concat(stop.items, ", "), C.dim[1], C.dim[2], C.dim[3], true)
+  end
+  if self.nextStop then
+    GameTooltip:AddLine("Next: " .. self.nextN .. " " .. stopName(self.nextStop), C.teal[1], C.teal[2], C.teal[3])
+  else
+    GameTooltip:AddLine("Last stop", C.teal[1], C.teal[2], C.teal[3])
+  end
+  if ns.HasTomTom and ns.HasTomTom() then
+    GameTooltip:AddLine("Click for a TomTom waypoint here.", C.dim[1], C.dim[2], C.dim[3])
+  end
+  GameTooltip:Show()
+end
+
+function pin:OnMouseLeave()
+  GameTooltip:Hide()
+end
+
+---------------------------------------------------------------------------
+-- The dashed line
+---------------------------------------------------------------------------
+
+local lineFrame, dashes, used = nil, {}, 0
+
+local function dash(i)
+  local d = dashes[i]
+  if not d then
+    d = {
+      shade = lineFrame:CreateLine(nil, "ARTWORK", nil, 1),
+      gold = lineFrame:CreateLine(nil, "ARTWORK", nil, 2),
+    }
+    d.shade:SetColorTexture(0.06, 0.05, 0.03, 0.85)
+    d.gold:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+    dashes[i] = d
+  end
+  return d
+end
+
+local function clearLines()
+  for i = 1, #dashes do dashes[i].shade:Hide() dashes[i].gold:Hide() end
+  used = 0
+end
+
+-- segments: { {x1, y1, x2, y2}, ... } in 0 to 1 on the canvas.
+local function drawLines(map, segments)
+  local canvas = map:GetCanvas()
+  local w, h = canvas:GetWidth(), canvas:GetHeight()
+  local scale = map.GetCanvasScale and map:GetCanvasScale() or 1
+  if scale <= 0 then scale = 1 end
+  local unit = 1 / scale
+  -- Keep the dash count sane when zoomed far out on a long route.
+  local total = 0
+  for _, s in ipairs(segments) do
+    total = total + (((s[3] - s[1]) * w) ^ 2 + ((s[4] - s[2]) * h) ^ 2) ^ 0.5
+  end
+  local step = (DASH + GAP) * unit
+  if total / step > MAX_DASHES then step = total / MAX_DASHES end
+  local on = step * DASH / (DASH + GAP)
+  clearLines()
+  for _, s in ipairs(segments) do
+    local x1, y1, x2, y2 = s[1] * w, -s[2] * h, s[3] * w, -s[4] * h
+    local len = ((x2 - x1) ^ 2 + (y2 - y1) ^ 2) ^ 0.5
+    -- Start and end clear of the pins.
+    local pad = 13 * unit
+    if len > 2 * pad then
+      local ux, uy = (x2 - x1) / len, (y2 - y1) / len
+      local t = pad
+      while t < len - pad do
+        local t2 = math.min(t + on, len - pad)
+        used = used + 1
+        local d = dash(used)
+        local ax, ay, bx, by = x1 + ux * t, y1 + uy * t, x1 + ux * t2, y1 + uy * t2
+        for _, l in ipairs({ d.shade, d.gold }) do
+          l:SetStartPoint("TOPLEFT", canvas, ax, ay)
+          l:SetEndPoint("TOPLEFT", canvas, bx, by)
+          l:Show()
+        end
+        d.shade:SetThickness(4 * unit)
+        d.gold:SetThickness(2 * unit)
+        t = t + step
+      end
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- The data provider
+---------------------------------------------------------------------------
+
+local segments = {}
+
+local function register()
+  if provider or not (WorldMapFrame and WorldMapFrame.AddDataProvider and MapCanvasDataProviderMixin
+    and MapCanvasPinMixin and CreateFromMixins) then return end
+  for k, v in pairs(MapCanvasPinMixin) do
+    if pin[k] == nil then pin[k] = v end
+  end
+  provider = CreateFromMixins(MapCanvasDataProviderMixin)
+
+  function provider:RemoveAllData()
+    local map = self:GetMap()
+    if map then map:RemoveAllPinsByTemplate(PIN) end
+    if lineFrame then clearLines() end
+    segments = {}
+  end
+
+  function provider:RefreshAllData()
+    self:RemoveAllData()
+    local map = self:GetMap()
+    local r = map and route()
+    if not r then return end
+    local mapID = map:GetMapID()
+    if not mapID then return end
+    local canvas = map:GetCanvas()
+    if not lineFrame then
+      lineFrame = CreateFrame("Frame", nil, canvas)
+      lineFrame:SetAllPoints(canvas)
+    end
+    local zones = {}
+    for _, leg in ipairs(r.legs or {}) do
+      for _, stop in ipairs(leg.stops) do zones[stop.mapArea or stop.area] = true end
+    end
+    -- Stops on the same spot (one quest hub, one dungeon door) sit side by side.
+    local w, h = canvas:GetWidth(), canvas:GetHeight()
+    local scale = map.GetCanvasScale and map:GetCanvasScale() or 1
+    if not scale or scale <= 0 then scale = 1 end
+    local placed = {}
+    local function nudge(px, py)
+      local k = 0
+      for _, p in ipairs(placed) do
+        if math.abs(p[1] - px) * w * scale < 4 and math.abs(p[2] - py) * h * scale < 4 then k = k + 1 end
+      end
+      placed[#placed + 1] = { px, py }
+      return px + k * 28 / (w * scale), py
+    end
+    local n, firstPin = 0, nil
+    for _, leg in ipairs(r.legs or {}) do
+      local prev
+      for i, stop in ipairs(leg.stops) do
+        n = n + 1
+        local m, x, y = stopPoint(stop, zones)
+        local px, py
+        if m then px, py = project(m, x, y, mapID) end
+        if px then
+          px, py = nudge(px, py)
+          local nextStop = leg.stops[i + 1]
+          if not nextStop then
+            -- The next stop is the first on the next continent.
+            local li
+            for k, l in ipairs(r.legs) do if l == leg then li = k end end
+            local nl = li and r.legs[li + 1]
+            nextStop = nl and nl.stops[1]
+          end
+          local p = map:AcquirePin(PIN, { stop = stop, n = n, x = px, y = py, nextStop = nextStop, nextN = n + 1 })
+          firstPin = firstPin or p
+          if prev and prev.n == n - 1 then segments[#segments + 1] = { prev.x, prev.y, px, py } end
+          prev = { n = n, x = px, y = py }
+        else
+          prev = nil
+        end
+      end
+    end
+    if firstPin then
+      lineFrame:SetFrameLevel(math.max(firstPin:GetFrameLevel() - 1, 1))
+      lineFrame:Show()
+      drawLines(map, segments)
+    end
+  end
+
+  function provider:OnMapChanged()
+    self:RefreshAllData()
+  end
+
+  -- Zooming changes how far apart side-by-side pins and dashes must be.
+  function provider:OnCanvasScaleChanged()
+    if route() then self:RefreshAllData() end
+  end
+
+  WorldMapFrame:AddDataProvider(provider)
+  -- Work the route out afresh each time the map opens.
+  WorldMapFrame:HookScript("OnHide", function() cached = nil end)
+end
+
+local ev = CreateFrame("Frame")
+ev:RegisterEvent("PLAYER_LOGIN")
+ev:RegisterEvent("ADDON_LOADED")
+ev:SetScript("OnEvent", function(_, event, name)
+  if event == "PLAYER_LOGIN" or name == "Blizzard_WorldMap" then register() end
+end)

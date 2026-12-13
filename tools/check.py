@@ -1,7 +1,8 @@
-"""Release check: every Lua file the .toc loads must exist and parse as Lua 5.1,
-the language WoW runs. Run before packaging; exits non-zero on any problem."""
+"""Release check: every file the .toc loads must exist; Lua files must parse as Lua 5.1,
+the language WoW runs, and XML files must be well formed. Run before packaging; exits non-zero on any problem."""
 import pathlib
 import sys
+import xml.etree.ElementTree as ET
 
 import lupa.lua51 as lua
 
@@ -17,6 +18,13 @@ for name in files:
     if not path.exists():
         print(f"missing: {name}")
         problems += 1
+        continue
+    if path.suffix.lower() == ".xml":
+        try:
+            ET.parse(path)
+        except ET.ParseError as e:
+            print(f"xml error: {name}: {e}")
+            problems += 1
         continue
     err = check(path.read_text(encoding="utf-8"), "@" + name)
     if err:

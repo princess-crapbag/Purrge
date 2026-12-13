@@ -97,33 +97,14 @@ local function itemsByQuest()
   return map
 end
 
--- Returns { legs = { {continent = name, stops = {...}} }, readyCount, notReady }
-function ns.TurnInRoute()
-  local ready, notReady = ns.ReadyQuests()
-  local held = itemsByQuest()
-  local byKey, unplaced = {}, {}
-  for _, rq in ipairs(ready) do
-    local q = Q.Info(rq.id)
-    local fin = q and Q.Finisher(q)
-    local entry = { id = rq.id, name = (q and q.name) or rq.title or ("Quest " .. rq.id), items = held[rq.id] or {} }
-    if fin and fin.area then
-      local key = (fin.name or "?") .. "|" .. fin.area
-      local stop = byKey[key]
-      if not stop then
-        stop = { who = fin.name or "the quest giver", area = fin.area, x = fin.x, y = fin.y, quests = {} }
-        byKey[key] = stop
-      end
-      table.insert(stop.quests, entry)
-    else
-      unplaced[#unplaced + 1] = entry
-    end
-  end
-
+-- Orders stops ({area, x, y} in percent) into legs, one per continent: your continent
+-- first, zone to zone along borders, nearest stop next within a zone.
+function ns.OrderStops(list)
   -- Group stops by continent, then zone.
   local here, px, py = playerSpot()
   local hereCont = here and D.continent[here]
   local conts = {}
-  for _, stop in pairs(byKey) do
+  for _, stop in ipairs(list) do
     local c = D.continent[stop.area] or 0
     conts[c] = conts[c] or { zones = {}, count = 0 }
     conts[c].zones[stop.area] = conts[c].zones[stop.area] or {}
@@ -186,6 +167,34 @@ function ns.TurnInRoute()
     end
     legs[#legs + 1] = { continent = CONTINENT[c] or "Elsewhere", stops = stops }
   end
+  return legs
+end
+
+-- Returns { legs = { {continent = name, stops = {...}} }, readyCount, notReady }
+function ns.TurnInRoute()
+  local ready, notReady = ns.ReadyQuests()
+  local held = itemsByQuest()
+  local byKey, unplaced = {}, {}
+  for _, rq in ipairs(ready) do
+    local q = Q.Info(rq.id)
+    local fin = q and Q.Finisher(q)
+    local entry = { id = rq.id, name = (q and q.name) or rq.title or ("Quest " .. rq.id), items = held[rq.id] or {} }
+    if fin and fin.area then
+      local key = (fin.name or "?") .. "|" .. fin.area
+      local stop = byKey[key]
+      if not stop then
+        stop = { who = fin.name or "the quest giver", area = fin.area, x = fin.x, y = fin.y, quests = {} }
+        byKey[key] = stop
+      end
+      table.insert(stop.quests, entry)
+    else
+      unplaced[#unplaced + 1] = entry
+    end
+  end
+
+  local list = {}
+  for _, stop in pairs(byKey) do list[#list + 1] = stop end
+  local legs = ns.OrderStops(list)
   return { legs = legs, unplaced = unplaced, ready = #ready, notReady = notReady }
 end
 
@@ -218,6 +227,25 @@ local function waypoint(stop)
   local map = D.uiMap[stop.area]
   if not (tomtom() and map and stop.x) then return false end
   TomTom:AddWaypoint(map, stop.x / 100, stop.y / 100, { title = stop.who .. " (" .. #stop.quests .. (#stop.quests == 1 and " quest)" or " quests)"), from = ns.title, persistent = false })
+  return true
+end
+
+ns.HasTomTom = tomtom
+
+-- A waypoint for any route stop: Turn-ins stops by quest giver, Heading out stops by
+-- place (the zone's middle, or a dungeon's entrance).
+function ns.WaypointStop(stop)
+  if stop.who and stop.x and D.uiMap[stop.area] then return waypoint(stop) end
+  local area, x, y = stop.mapArea or stop.area, stop.x, stop.y
+  if not D.uiMap[area] and D.entrance[area] then
+    local d = D.entrance[area][1]
+    area, x, y = d[1], d[2], d[3]
+  elseif stop.who then
+    return false -- a quest giver with no known spot
+  end
+  local map = D.uiMap[area]
+  if not (tomtom() and map) then return false end
+  TomTom:AddWaypoint(map, (x or 50) / 100, (y or 50) / 100, { title = stop.label or stop.who, from = ns.title, persistent = false })
   return true
 end
 
@@ -354,7 +382,13 @@ function tab.Draw(page, width)
   top.sub:SetWidth(width)
   top.sub:SetText((route.notReady > 0 and (route.notReady .. " other quests in your log aren't finished yet. ") or "")
     .. "The route starts where you are, goes zone to zone along borders, and takes the nearest stop next within each zone.")
-  local y = 30 + top.sub:GetStringHeight() + 12
+  local y = 30 + top.sub:GetStringHeight() + 10
+  if stopCount > 0 then
+    y = y + ns.RouteMapButton(top, "turnin", 0, y) + 12
+  else
+    if top.routeMapButton then top.routeMapButton:Hide() end
+    y = y + 2
+  end
   top:SetHeight(y)
 
   -- Before you leave: what the route needs that's still in the bank.
