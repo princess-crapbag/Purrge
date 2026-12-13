@@ -89,7 +89,7 @@ local function itemsByQuest()
         local name = C_Item.GetItemInfo(itemID)
         if name then
           map[r.q.id] = map[r.q.id] or {}
-          table.insert(map[r.q.id], { name = name, bags = holding.bags ~= nil, bank = holding.bank ~= nil })
+          table.insert(map[r.q.id], { id = itemID, name = name, bags = holding.bags ~= nil, bank = holding.bank ~= nil, bankEntry = holding.bank })
         end
       end
     end
@@ -187,6 +187,25 @@ function ns.TurnInRoute()
     legs[#legs + 1] = { continent = CONTINENT[c] or "Elsewhere", stops = stops }
   end
   return { legs = legs, unplaced = unplaced, ready = #ready, notReady = notReady }
+end
+
+-- Route items that are only in the bank: { {id, name, stop, quest, slots}, ... } in stop order.
+function ns.RouteBankItems(route)
+  local out, seen, num = {}, {}, 0
+  for _, leg in ipairs(route.legs) do
+    for _, stop in ipairs(leg.stops) do
+      num = num + 1
+      for _, q in ipairs(stop.quests) do
+        for _, it in ipairs(q.items) do
+          if it.bank and not it.bags and not seen[it.id] then
+            seen[it.id] = true
+            out[#out + 1] = { id = it.id, name = it.name, stop = num, quest = q.name, slots = it.bankEntry and it.bankEntry.slots or {} }
+          end
+        end
+      end
+    end
+  end
+  return out
 end
 
 ---------------------------------------------------------------------------
@@ -292,6 +311,85 @@ function tab.Draw(page, width)
     .. "The route starts where you are, goes zone to zone along borders, and takes the nearest stop next within each zone.")
   local y = 30 + top.sub:GetStringHeight() + 12
   top:SetHeight(y)
+
+  -- Before you leave: what the route needs that's still in the bank.
+  local leave = page.leave
+  if not leave then
+    leave = CreateFrame("Frame", nil, page)
+    leave.title = S.Text(leave, 14)
+    leave.title:SetWordWrap(false)
+    leave.action = S.Button(leave, "", function(self) if self.run then self.run() end end, 12)
+    leave.action:SetPoint("TOPRIGHT", -10, -6)
+    leave.list = {}
+    page.leave = leave
+  end
+  for _, r in ipairs(leave.list) do r:Hide() end
+  leave:Hide()
+  if stopCount > 0 then
+    local needs = ns.RouteBankItems(route)
+    leave:ClearAllPoints()
+    leave:SetPoint("TOPLEFT", 0, -y)
+    leave:SetWidth(width)
+    leave.title:ClearAllPoints()
+    leave.title:SetPoint("TOPLEFT", 12, -10)
+    local inner
+    if #needs == 0 then
+      S.Box(leave, C.panel, C.teal)
+      leave.title:SetTextColor(unpack(C.teal))
+      leave.title:SetPoint("RIGHT", -12, 0)
+      leave.title:SetText("Everything this route needs is in your bags.")
+      leave.action:Hide()
+      inner = 34
+    else
+      S.Box(leave, C.panel, C.orange)
+      leave.title:SetTextColor(unpack(C.orange))
+      leave.title:SetPoint("RIGHT", leave.action, "LEFT", -10, 0)
+      leave.title:SetText("Before you leave: " .. #needs .. (#needs == 1 and " item is" or " items are") .. " in your bank")
+      leave.action:SetLabel(ns.bankOpen and "Take these out" or "Open your bank to take these out")
+      leave.action:SetEnabled(ns.bankOpen == true)
+      leave.action.run = function()
+        local slots = {}
+        for _, it in ipairs(needs) do
+          for _, sl in ipairs(it.slots) do slots[#slots + 1] = sl end
+        end
+        ns.MoveSlots(slots)
+      end
+      leave.action:Show()
+      inner = 36
+      for i, it in ipairs(needs) do
+        local r = leave.list[i]
+        if not r then
+          r = CreateFrame("Frame", nil, leave)
+          r.line = r:CreateTexture(nil, "ARTWORK")
+          r.line:SetColorTexture(unpack(C.line))
+          r.line:SetPoint("TOPLEFT")
+          r.line:SetPoint("TOPRIGHT")
+          r.line:SetHeight(1)
+          r.where = S.Text(r, 12, C.dim)
+          r.where:SetWordWrap(false)
+          r.where:SetPoint("TOPRIGHT", 0, -6)
+          r.name = S.Text(r, 13)
+          r.name:SetWordWrap(false)
+          r.name:SetPoint("TOPLEFT", 0, -6)
+          r.name:SetPoint("RIGHT", r.where, "LEFT", -10, 0)
+          leave.list[i] = r
+        end
+        r:ClearAllPoints()
+        r:SetPoint("TOPLEFT", 12, -inner)
+        r:SetSize(width - 24, 26)
+        r.name:SetText(it.name)
+        r.where:SetText("stop " .. it.stop .. " · " .. it.quest)
+        -- Long quest names give way to the item name, never the other way round.
+        r.where:SetWidth(math.min(S.Measure(r.where:GetText(), 12) + 2, math.floor((width - 24) * 0.55)))
+        r:Show()
+        inner = inner + 26
+      end
+      inner = inner + 6
+    end
+    leave:SetHeight(inner)
+    leave:Show()
+    y = y + inner + 8
+  end
 
   local n, num = 0, 0
   for li, leg in ipairs(route.legs) do
