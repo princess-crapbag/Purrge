@@ -5,7 +5,7 @@
 local _, ns = ...
 local Q, S = ns.Quests, ns.Style
 
-local M = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Mark-"
+local M = "Interface\\AddOns\\Purrge\\Media\\Mark-"
 local RED = { 1.00, 0.30, 0.26 }
 local BLUE = { 0.56, 0.72, 0.92 }
 
@@ -214,7 +214,7 @@ function ns.RebuildMarks()
 end
 
 local SMALL, LARGE = 16, 26
-local DASH = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Dash-"
+local DASH = "Interface\\AddOns\\Purrge\\Media\\Dash-"
 local ANT_GOLD = { 1.00, 0.82, 0.12 }
 local ANT_LINE, ANT_PERIOD, ANT_SPEED = 1, 16, 24 -- pixels thick, pixels per dash, pixels a second
 
@@ -363,5 +363,5 @@ end
 function ns.RegisterMarks()
   local bags = _G.EUI_Bags
   if not (bags and bags.RegisterItemOverlayIcon) then return end
-  bags.RegisterItemOverlayIcon("ForeverBagCleanup", paint)
+  bags.RegisterItemOverlayIcon("Purrge", paint)
 end

@@ -5,14 +5,14 @@ local S = ns.Style
 local L = {}
 ns.Launcher = L
 
-function ForeverBagCleanup_OnCompartmentClick() ns.Toggle() end
-function ForeverBagCleanup_OnCompartmentEnter(_, button)
+function Purrge_OnCompartmentClick() ns.Toggle() end
+function Purrge_OnCompartmentEnter(_, button)
   GameTooltip:SetOwner(button or UIParent, "ANCHOR_LEFT")
   GameTooltip:SetText(ns.title, 1, 1, 1)
   GameTooltip:AddLine("What to keep, sell or delete, and what to bring where you're going.", nil, nil, nil, true)
   GameTooltip:Show()
 end
-function ForeverBagCleanup_OnCompartmentLeave() GameTooltip:Hide() end
+function Purrge_OnCompartmentLeave() GameTooltip:Hide() end
 
 -- Bag windows the button can sit on, in order of preference.
 local BAG_FRAMES = { "EUI_MainBagFrame", "ContainerFrameCombinedBags", "ContainerFrame1" }

@@ -19,7 +19,7 @@ local function ago(t)
 end
 
 local function build()
-  local f = CreateFrame("Frame", "ForeverBagCleanupFrame", UIParent)
+  local f = CreateFrame("Frame", "PurrgeFrame", UIParent)
   f:SetSize(W, H)
   f:SetFrameStrata("HIGH")
   f:SetClampedToScreen(true)
@@ -29,7 +29,7 @@ local function build()
   local pos = ns.db.ui.point
   if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER") end
   S.Box(f, C.bg, C.line)
-  table.insert(UISpecialFrames, "ForeverBagCleanupFrame")
+  table.insert(UISpecialFrames, "PurrgeFrame")
 
   -- Title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)
@@ -194,13 +194,13 @@ end
 local dialog
 function ns.KeepDialog(itemID, name)
   if not dialog then
-    dialog = CreateFrame("Frame", "ForeverBagCleanupKeepDialog", UIParent)
+    dialog = CreateFrame("Frame", "PurrgeKeepDialog", UIParent)
     dialog:SetSize(380, 170)
     dialog:SetFrameStrata("DIALOG")
     dialog:SetPoint("CENTER", 0, 80)
     dialog:EnableMouse(true)
     S.Box(dialog, C.bg, C.gold)
-    table.insert(UISpecialFrames, "ForeverBagCleanupKeepDialog")
+    table.insert(UISpecialFrames, "PurrgeKeepDialog")
     dialog.title = S.Text(dialog, 14)
     dialog.title:SetPoint("TOPLEFT", 14, -14)
     dialog.title:SetPoint("RIGHT", -14, 0)

@@ -4,7 +4,7 @@ local _, ns = ...
 local S = {}
 ns.Style = S
 
-local ROUND = "Interface\\AddOns\\ForeverBagCleanup\\Media\\Round4.tga"
+local ROUND = "Interface\\AddOns\\Purrge\\Media\\Round4.tga"
 local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
 
 S.colors = {
@@ -155,7 +155,7 @@ local function hex(c) return string.format("%02x%02x%02x", c[1] * 255, c[2] * 25
 function S.QuestLine(parent)
   local b = CreateFrame("Button", nil, parent)
   b.hl = b:CreateTexture(nil, "BACKGROUND")
-  b.hl:SetTexture("Interface\\AddOns\\ForeverBagCleanup\\Media\\Round4.tga")
+  b.hl:SetTexture("Interface\\AddOns\\Purrge\\Media\\Round4.tga")
   if b.hl.SetTextureSliceMargins then b.hl:SetTextureSliceMargins(4, 4, 4, 4) end
   b.hl:SetVertexColor(unpack(C.hover))
   b.hl:SetPoint("TOPLEFT", -6, 2)

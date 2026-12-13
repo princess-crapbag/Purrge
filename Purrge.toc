@@ -1,16 +1,16 @@
 ## Interface: 16001
-## Title: Forever Bag Cleanup
+## Title: Purrge: Kitties Bag Cleaner
 ## Notes: Says plainly what to keep, sell, send to an alt or delete, and which quest items to bring where you're heading.
 ## Author: Aimee
 ## Version: 0.1.0
 ## Category: Bags & Inventory
 ## Dependencies: QuestieDB
 ## OptionalDeps: TomTom, EllesmereUIBags
-## SavedVariables: ForeverBagCleanupDB
+## SavedVariables: PurrgeDB
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
-## AddonCompartmentFunc: ForeverBagCleanup_OnCompartmentClick
-## AddonCompartmentFuncOnEnter: ForeverBagCleanup_OnCompartmentEnter
-## AddonCompartmentFuncOnLeave: ForeverBagCleanup_OnCompartmentLeave
+## AddonCompartmentFunc: Purrge_OnCompartmentClick
+## AddonCompartmentFuncOnEnter: Purrge_OnCompartmentEnter
+## AddonCompartmentFuncOnLeave: Purrge_OnCompartmentLeave
 
 ZoneData.lua
 Notes.lua

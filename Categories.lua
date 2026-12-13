@@ -65,19 +65,19 @@ function ns.RegisterCategories()
   registered = true
   -- Classify runs for every slot on every repaint: a table lookup and nothing more.
   -- bag is nil for another character's items, which these categories don't cover.
-  mgr:RegisterVirtualCategory("ForeverBagCleanup.TurnIn", {
+  mgr:RegisterVirtualCategory("Purrge.TurnIn", {
     name = "Turn in now",
     icon = "Interface\\GossipFrame\\ActiveQuestIcon",
     order = 1,
     classify = function(_, itemID, bag) return bag ~= nil and itemID ~= nil and sets.turnin[itemID] == true end,
   })
-  mgr:RegisterVirtualCategory("ForeverBagCleanup.Working", {
+  mgr:RegisterVirtualCategory("Purrge.Working", {
     name = "Quest: still working on",
     icon = "Interface\\GossipFrame\\IncompleteQuestIcon",
     order = 2,
     classify = function(_, itemID, bag) return bag ~= nil and itemID ~= nil and sets.working[itemID] == true end,
   })
-  mgr:RegisterVirtualCategory("ForeverBagCleanup.Delete", {
+  mgr:RegisterVirtualCategory("Purrge.Delete", {
     name = "Can delete",
     icon = "Interface\\Buttons\\UI-GroupLoot-Pass-Up",
     order = 3,

@@ -2,7 +2,7 @@
 
 local ADDON, ns = ...
 ns.addonName = ADDON
-ns.title = "Forever Bag Cleanup"
+ns.title = "Purrge"
 
 local events = CreateFrame("Frame")
 ns.events = events
@@ -50,8 +50,8 @@ end
 ---------------------------------------------------------------------------
 
 local function initDB()
-  ForeverBagCleanupDB = ForeverBagCleanupDB or {}
-  local db = ForeverBagCleanupDB
+  PurrgeDB = PurrgeDB or {}
+  local db = PurrgeDB
   db.chars = db.chars or {}
   db.keeps = db.keeps or {}
   db.ui = db.ui or {}
@@ -304,5 +304,6 @@ for _, event in ipairs({
 end
 
 -- Typing it is never required: the bag button and the minimap's addon menu open the window too.
-SLASH_FOREVERBAGCLEANUP1 = "/fbc"
-SlashCmdList.FOREVERBAGCLEANUP = function() ns.Toggle() end
+SLASH_PURRGE1 = "/purrge"
+SLASH_PURRGE2 = "/fbc"
+SlashCmdList.PURRGE = function() ns.Toggle() end
