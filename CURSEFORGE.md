@@ -9,7 +9,7 @@ Made for **WoW Forever** by a member of Bad Little Kitties.
 **Clean up**
 - Sorts everything you're carrying into Keep, Sell, Send to alt, Delete, Optional, Your call and Check, with one plain sentence about why.
 - Checks quests against your actual quest log, so it knows whether a quest is done, in progress or not started yet.
-- Knows which of your alts have which professions, and suggests sending crafting materials to the one who can use them.
+- Knows which of your alts have which professions (once each alt has logged in with Purrge on), and suggests sending crafting materials to the one who can use them.
 - Sells up to 12 items at a time at a vendor, so everything stays in the buyback tab in case you change your mind.
 - Has a Keep button for anything you want to hold onto, either on this character or on all of them. Purrge never argues with a Keep.
 
