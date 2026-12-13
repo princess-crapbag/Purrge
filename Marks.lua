@@ -56,17 +56,44 @@ function ns.SetMarkOn(key, on)
   ns.UpdateCategories(true)
 end
 
--- Items whose mark you hid one at a time: { [itemID] = name }.
-function ns.HiddenMarks()
-  ns.db.ui.hideMark = ns.db.ui.hideMark or {}
-  return ns.db.ui.hideMark
+-- Marks you picked for single items, on all characters:
+-- { [itemID] = { kind = "sell" | ... | "none", variant = keep icon or nil, name = item name } }.
+-- The first version only hid marks (db.ui.hideMark); those become "none".
+function ns.MarkPicks()
+  local ui = ns.db.ui
+  ui.markPick = ui.markPick or {}
+  if ui.hideMark then
+    for itemID, name in pairs(ui.hideMark) do
+      if not ui.markPick[itemID] then
+        ui.markPick[itemID] = { kind = "none", name = type(name) == "string" and name or nil }
+      end
+    end
+    ui.hideMark = nil
+  end
+  return ui.markPick
 end
 
-function ns.SetMarkHidden(itemID, name, hidden)
-  ns.HiddenMarks()[itemID] = hidden and (name or true) or nil
+-- kind nil puts the item back to Automatic.
+function ns.SetMarkPick(itemID, name, kind, variant)
+  ns.MarkPicks()[itemID] = kind and { kind = kind, variant = variant, name = name } or nil
   ns.UpdateCategories(true)
   ns.Refresh()
 end
+
+-- What the picker offers, in order: { kind, variant, label }.
+ns.MARK_CHOICES = {
+  { "notstarted", nil, "Quest not started" },
+  { "working", nil, "Still working on" },
+  { "turnin", nil, "Turn in now (crawling outline)" },
+  { "delete", nil, "Can delete" },
+  { "sell", nil, "Sell" },
+  { "call", nil, "Your call" },
+  { "alt", nil, "Send to an alt" },
+  { "keep", "consumable", "Keep · consumable" },
+  { "keep", "key", "Keep · key" },
+  { "keep", "prep", "Keep · adventurer prep" },
+  { "keep", "other", "Keep · other" },
+}
 
 ---------------------------------------------------------------------------
 -- What each item gets
@@ -143,13 +170,31 @@ end
 local marks = {} -- [itemID] = { kind, keep variant } for this character's held items
 local slotMarks = {} -- [item button] = our mark frame
 
+-- The icon and color for a kind of mark (and keep variant).
+function ns.MarkLook(kind, variant)
+  local def = byKey[kind]
+  if not def then return nil end
+  return variant and KEEP_ICONS[variant] or def.tex, def.color
+end
+
+-- What the addon would pick for an item: kind, variant.
+function ns.AutoMark(itemID)
+  local m = marks[itemID]
+  if m then return m[1], m[2] end
+end
+
 -- The kind of mark to draw for an item, and its icon and color; nil when none shows.
+-- A mark you picked always shows, whatever the switches say.
 function ns.MarkForItem(itemID)
-  if not itemID or ns.HiddenMarks()[itemID] then return nil end
+  if not itemID then return nil end
+  local pick = ns.MarkPicks()[itemID]
+  if pick then
+    if pick.kind == "none" or not byKey[pick.kind] then return nil end
+    return pick.kind, ns.MarkLook(pick.kind, pick.variant)
+  end
   local m = marks[itemID]
   if not (m and ns.MarkOn(m[1])) then return nil end
-  local def = byKey[m[1]]
-  return m[1], m[2] and KEEP_ICONS[m[2]] or def.tex, def.color
+  return m[1], ns.MarkLook(m[1], m[2])
 end
 
 -- Rebuilt with the categories; returns a string that changes when any mark does.

@@ -25,6 +25,7 @@ TurnIns.lua
 MarksTab.lua
 Actions.lua
 Marks.lua
+MarkPicker.lua
 Categories.lua
 Tooltip.lua
 Launcher.lua

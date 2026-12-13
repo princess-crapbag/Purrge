@@ -53,11 +53,28 @@ local function hiddenRow(page, i)
   r.name = S.Text(r, 13)
   r.name:SetWordWrap(false)
   r.name:SetPoint("LEFT", 0, 0)
-  r.show = S.Button(r, "Show again", function(self) ns.SetMarkHidden(self.itemID, nil, false) end, 12)
-  r.show:SetPoint("RIGHT", 0, 0)
-  r.name:SetPoint("RIGHT", r.show, "LEFT", -10, 0)
+  r.reset = S.Button(r, "Reset", function(self) ns.SetMarkPick(self.itemID, nil, nil) end, 12)
+  r.reset.tip = "Back to Automatic: the mark the addon picks."
+  r.reset:SetPoint("RIGHT", 0, 0)
+  r.what = S.Text(r, 12, C.dim)
+  r.what:SetWordWrap(false)
+  r.what:SetJustifyH("RIGHT")
+  r.what:SetPoint("RIGHT", r.reset, "LEFT", -10, 0)
+  r.icon = r:CreateTexture(nil, "OVERLAY")
+  r.icon:SetSize(12, 12)
+  r.icon:SetPoint("RIGHT", r.what, "LEFT", -6, 0)
+  r.name:SetPoint("RIGHT", r.icon, "LEFT", -10, 0)
   hiddenRows[i] = r
   return r
+end
+
+-- The words for a picked mark.
+local function pickLabel(pick)
+  if pick.kind == "none" then return "no mark" end
+  for _, c in ipairs(ns.MARK_CHOICES) do
+    if c[1] == pick.kind and c[2] == pick.variant then return c[3]:lower() end
+  end
+  return pick.kind
 end
 
 function tab.Draw(page, width)
@@ -119,14 +136,15 @@ function tab.Draw(page, width)
   end
   y = y + 16
 
-  -- Single items whose mark you hid from Clean up.
+  -- Single items whose mark you picked in Clean up.
   hiddenHead:ClearAllPoints()
   hiddenHead:SetPoint("TOPLEFT", 0, -y)
-  hiddenHead:SetText("Hidden on single items")
+  hiddenHead:SetText("Changed on single items")
   y = y + 22
   local list = {}
-  for itemID, name in pairs(ns.HiddenMarks()) do
-    list[#list + 1] = { id = itemID, name = type(name) == "string" and name or (C_Item.GetItemInfo(itemID) or ("Item " .. itemID)) }
+  for itemID, pick in pairs(ns.MarkPicks()) do
+    list[#list + 1] = { id = itemID, pick = pick,
+      name = pick.name or C_Item.GetItemInfo(itemID) or ("Item " .. itemID) }
   end
   table.sort(list, function(a, b) return a.name < b.name end)
   for i, e in ipairs(list) do
@@ -135,7 +153,17 @@ function tab.Draw(page, width)
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetSize(width, ROW_H - 4)
     r.name:SetText(e.name)
-    r.show.itemID = e.id
+    r.what:SetText(pickLabel(e.pick))
+    local tex, color = ns.MarkLook(e.pick.kind, e.pick.variant)
+    if tex then
+      local c = color or { 1, 1, 1 }
+      r.icon:SetTexture(tex)
+      r.icon:SetVertexColor(c[1], c[2], c[3], 1)
+      r.icon:Show()
+    else
+      r.icon:Hide()
+    end
+    r.reset.itemID = e.id
     r:Show()
     y = y + ROW_H - 2
   end
@@ -144,7 +172,7 @@ function tab.Draw(page, width)
   hiddenNone:SetPoint("TOPLEFT", 0, -y)
   hiddenNone:SetWidth(width)
   if #list == 0 then
-    hiddenNone:SetText("None. To hide the mark on one item, use Hide mark on its row in Clean up.")
+    hiddenNone:SetText("None. To change one item's mark, use the Mark button on its row in Clean up.")
     hiddenNone:Show()
     y = y + hiddenNone:GetStringHeight()
   else
