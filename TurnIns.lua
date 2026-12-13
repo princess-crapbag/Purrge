@@ -256,7 +256,6 @@ local function stopRow(i)
   r.count:SetWordWrap(false)
   r.who = S.Text(r, 13)
   r.who:SetWordWrap(false)
-  r.info = S.Text(r, 12, C.dim)
   parts.stops[i] = r
   return r
 end
@@ -433,24 +432,25 @@ function tab.Draw(page, width)
       r.who:SetPoint("RIGHT", r.count, "LEFT", -10, 0)
       local spot = stop.x and (" " .. math.floor(stop.x + 0.5) .. ", " .. math.floor(stop.y + 0.5)) or (D.dungeons[stop.area] and " (inside)" or "")
       r.who:SetText(stop.who .. " · " .. Q.ZoneName(stop.area) .. spot)
-      -- Quest names, and what each hands in.
-      local lines = {}
-      for _, q in ipairs(stop.quests) do
-        local text = q.name
-        local inBank = {}
-        local hands = {}
+      -- One clickable line per quest, with what it hands in.
+      r.qlines = r.qlines or {}
+      for _, l in ipairs(r.qlines) do l:Hide() end
+      local qy = yy + 30
+      for qi, q in ipairs(stop.quests) do
+        local inBank, hands = {}, {}
         for _, it in ipairs(q.items) do
           if it.bags then hands[#hands + 1] = it.name elseif it.bank then inBank[#inBank + 1] = it.name end
         end
-        if #hands > 0 then text = text .. " · hands in your " .. table.concat(hands, ", ") end
-        if #inBank > 0 then text = text .. " · |cffff9f2etake " .. table.concat(inBank, ", ") .. " out of the bank first|r" end
-        lines[#lines + 1] = text
+        local details = {}
+        if #hands > 0 then details[#details + 1] = "hands in your " .. table.concat(hands, ", ") end
+        if #inBank > 0 then details[#details + 1] = "|cffff9f2etake " .. table.concat(inBank, ", ") .. " out of the bank first|r" end
+        local line = r.qlines[qi]
+        if not line then line = S.QuestLine(r) r.qlines[qi] = line end
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", 26, -qy)
+        qy = qy + line:Set(q.id, q.name, table.concat(details, " · "), true, width - 24 - 26) + 6
       end
-      r.info:ClearAllPoints()
-      r.info:SetPoint("TOPLEFT", 26, -(yy + 30))
-      r.info:SetWidth(width - 24 - 26)
-      r.info:SetText(table.concat(lines, "\n"))
-      local h = yy + 30 + r.info:GetStringHeight() + 10
+      local h = qy + 4
       r:SetHeight(h)
       r:Show()
       inner = inner + h

@@ -180,6 +180,22 @@ function Q.Status(q)
   return s
 end
 
+-- Open a quest in the game's quest log, the way Forever's own quest tracker does.
+function ns.OpenQuest(questID)
+  if not Q.InLog(questID) then return end
+  if QuestMapFrame_OpenToQuestDetails then
+    QuestMapFrame_OpenToQuestDetails(questID)
+    return
+  end
+  if C_QuestLog.SetSelectedQuest then C_QuestLog.SetSelectedQuest(questID) end
+  if QuestLogFrame and not QuestLogFrame:IsShown() then
+    ShowUIPanel(QuestLogFrame)
+  elseif ToggleQuestLog then
+    ToggleQuestLog()
+  end
+  if QuestLog_Update then QuestLog_Update() end
+end
+
 -- Ready to hand in right now.
 function Q.Ready(questID)
   if C_QuestLog.ReadyForTurnIn then return C_QuestLog.ReadyForTurnIn(questID) == true end

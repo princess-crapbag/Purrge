@@ -144,3 +144,61 @@ function S.QualityColor(quality)
   if c then return { c.r, c.g, c.b, 1 } end
   return C.text
 end
+
+---------------------------------------------------------------------------
+-- A quest line: the quest's name, then dim details. When clickable, the name is gold,
+-- the line highlights on hover, and a click opens the quest in your quest log.
+---------------------------------------------------------------------------
+
+local function hex(c) return string.format("%02x%02x%02x", c[1] * 255, c[2] * 255, c[3] * 255) end
+
+function S.QuestLine(parent)
+  local b = CreateFrame("Button", nil, parent)
+  b.hl = b:CreateTexture(nil, "BACKGROUND")
+  b.hl:SetTexture("Interface\\AddOns\\ForeverBagCleanup\\Media\\Round4.tga")
+  if b.hl.SetTextureSliceMargins then b.hl:SetTextureSliceMargins(4, 4, 4, 4) end
+  b.hl:SetVertexColor(unpack(C.hover))
+  b.hl:SetPoint("TOPLEFT", -6, 2)
+  b.hl:SetPoint("BOTTOMRIGHT", 6, -2)
+  b.hl:Hide()
+  b.text = S.Text(b, 12, C.dim)
+  b.text:SetPoint("TOPLEFT")
+  b.under = b:CreateTexture(nil, "OVERLAY")
+  b.under:SetColorTexture(unpack(C.gold))
+  b.under:SetHeight(1)
+  b.under:Hide()
+  b:SetScript("OnEnter", function(self)
+    if not self.clickable then return end
+    self.hl:Show()
+    self.under:Show()
+    GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+    GameTooltip:SetText("Open in your quest log", 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function(self)
+    self.hl:Hide()
+    self.under:Hide()
+    GameTooltip:Hide()
+  end)
+  b:SetScript("OnClick", function(self)
+    if self.clickable and self.questID then ns.OpenQuest(self.questID) end
+  end)
+  -- Returns the line's height.
+  function b:Set(questID, name, details, clickable, width)
+    self.questID, self.clickable = questID, clickable and true or false
+    local nameColor = clickable and C.gold or C.dim
+    self.text:SetWidth(width)
+    self.text:SetText("|cff" .. hex(nameColor) .. name .. "|r" .. (details and details ~= "" and (" · " .. details) or ""))
+    -- The underline runs under the name only, as far as the first line goes.
+    self.under:ClearAllPoints()
+    self.under:SetPoint("TOPLEFT", self.text, "TOPLEFT", 0, -14)
+    self.under:SetWidth(math.min(S.Measure(name, 12), width))
+    self:EnableMouse(self.clickable)
+    if not self.clickable then self.hl:Hide() self.under:Hide() end
+    local h = math.ceil(self.text:GetStringHeight())
+    self:SetSize(width, h)
+    self:Show()
+    return h
+  end
+  return b
+end

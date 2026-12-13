@@ -74,29 +74,18 @@ local function section(page, i)
   return s
 end
 
-local function questLine(e)
-  local names, seen = {}, {}
-  local status = e.active and "in your log" or "not started"
-  for _, r in ipairs(e.quests) do
-    if not seen[r.q.name] then
-      seen[r.q.name] = true
-      names[#names + 1] = r.q.name
-    end
-  end
-  local r = e.quests[1]
-  local zone = Q.NormalizeArea(r.q.zone)
-  local fin = Q.Finisher(r.q)
-  local place
+-- Where a quest sends you, in words.
+local function placeText(q)
+  local zone = Q.NormalizeArea(q.zone)
+  local fin = Q.Finisher(q)
   if fin and fin.area and zone and fin.area ~= zone then
-    place = Q.ZoneName(zone) .. ", turn in at " .. (fin.name or "the quest giver") .. " (" .. Q.ZoneName(fin.area) .. ")"
+    return Q.ZoneName(zone) .. ", turn in at " .. (fin.name or "the quest giver") .. " (" .. Q.ZoneName(fin.area) .. ")"
   elseif fin and fin.area then
-    place = Q.ZoneName(fin.area) .. (fin.name and (", " .. fin.name) or "")
+    return Q.ZoneName(fin.area) .. (fin.name and (", " .. fin.name) or "")
   elseif zone then
-    place = Q.ZoneName(zone)
-  else
-    place = "no place on record"
+    return Q.ZoneName(zone)
   end
-  return table.concat(names, ", ") .. " · " .. status .. " · " .. place
+  return "no place on record"
 end
 
 local rowCount
@@ -117,8 +106,7 @@ local function addRow(parent, y, width, e)
     r.name:SetWordWrap(false)
     r.name:SetPoint("TOPLEFT", 0, -8)
     r.name:SetPoint("RIGHT", r.tag, "LEFT", -10, 0)
-    r.info = S.Text(r, 12, C.dim)
-    r.info:SetPoint("TOPLEFT", 0, -28)
+    r.qlines = {}
     rows[rowCount] = r
   end
   r:SetParent(parent)
@@ -134,9 +122,22 @@ local function addRow(parent, y, width, e)
     r.tag:SetText("in bank")
     r.tag:SetTextColor(unpack(C.orange))
   end
-  r.info:SetWidth(width)
-  r.info:SetText(questLine(e))
-  local h = 28 + r.info:GetStringHeight() + 8
+  -- One line per quest; the ones in your log open it when clicked.
+  for _, l in ipairs(r.qlines) do l:Hide() end
+  local qy, seen, n = 28, {}, 0
+  for _, rel in ipairs(e.quests) do
+    if not seen[rel.q.name] then
+      seen[rel.q.name] = true
+      n = n + 1
+      local inLog = Q.Status(rel.q) == "log"
+      local line = r.qlines[n]
+      if not line then line = S.QuestLine(r) r.qlines[n] = line end
+      line:ClearAllPoints()
+      line:SetPoint("TOPLEFT", 0, -qy)
+      qy = qy + line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width) + 6
+    end
+  end
+  local h = qy + 2
   r:SetHeight(h)
   r:Show()
   return h
