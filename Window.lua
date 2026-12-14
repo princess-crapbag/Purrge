@@ -7,8 +7,22 @@ local C = S.colors
 ns.tabs = {}
 function ns.AddTab(tab) table.insert(ns.tabs, tab) end
 
-local W, H = 660, 560
+local W, H = 660, 560 -- the default size, and the smallest it can be dragged to
+local MAX_W, MAX_H = 1200, 1100
 local PAD = 12
+local BAR_W, BAR_GAP = 4, 8 -- the flat scroll bar, and the room left of it
+
+-- Where the window opens the first time: just left of the bag window, tops level,
+-- so it covers neither the bags nor your character. Nil when no bag window is open.
+local function besideBags(f)
+  local host = ns.BagHost and ns.BagHost()
+  if not (host and host:GetLeft() and host:GetTop()) then return end
+  local s = host:GetEffectiveScale() / UIParent:GetEffectiveScale()
+  local left, top = host:GetLeft() * s - 10, host:GetTop() * s
+  if left - W < 0 then return end -- no room to its left
+  f:SetPoint("TOPRIGHT", UIParent, "BOTTOMLEFT", left, top)
+  return true
+end
 
 local function ago(t)
   if not t then return "not seen yet" end
@@ -25,7 +39,8 @@ end
 
 local function build()
   local f = CreateFrame("Frame", "PurrgeFrame", UIParent)
-  f:SetSize(W, H)
+  local size = ns.db.ui.size
+  f:SetSize(size and size[1] or W, size and size[2] or H)
   -- The bags' layer: whichever of Purrge and the bags you clicked last is in front.
   f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)
@@ -33,7 +48,8 @@ local function build()
   f:EnableMouse(true)
   f:SetToplevel(true)
   local pos = ns.db.ui.point
-  if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4]) else f:SetPoint("CENTER") end
+  if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
+  elseif not besideBags(f) then f:SetPoint("CENTER") end
   S.Box(f, C.bg, C.line)
   table.insert(UISpecialFrames, "PurrgeFrame")
 
@@ -45,10 +61,13 @@ local function build()
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", function() f:StartMoving() end)
-  bar:SetScript("OnDragStop", function()
-    f:StopMovingOrSizing()
+  local function savePlace()
     local p, _, rp, x, y = f:GetPoint()
     ns.db.ui.point = { p, rp, x, y }
+  end
+  bar:SetScript("OnDragStop", function()
+    f:StopMovingOrSizing()
+    savePlace()
   end)
   local line = bar:CreateTexture(nil, "ARTWORK")
   line:SetColorTexture(unpack(C.line))
@@ -61,6 +80,11 @@ local function build()
   f.scan = S.Button(bar, "Scan", function() ns.ScanNow() end)
   f.scan:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   f.scan.tip = "Read your bags again now. Your bank is read whenever it's open."
+
+  -- One button for where you're standing: sell at a vendor, bank at the bank.
+  f.here = S.Button(bar, "", function(self) if self.run then self.run() end end, 12)
+  f.here:SetPoint("RIGHT", f.scan, "LEFT", -6, 0)
+  f.here:Hide()
 
   f.title = S.Text(bar, 14)
   f.title:SetText(ns.title)
@@ -124,7 +148,7 @@ local function build()
     if pending then pending:Cancel() end
     pending = C_Timer.NewTimer(0.15, function()
       pending = nil
-      f.scroll:SetVerticalScroll(0)
+      f.ScrollTo(0)
       f:Redraw()
     end)
   end)
@@ -138,31 +162,152 @@ local function build()
   box.clear:Hide()
   f.search = box
 
-  -- The page: a scroll frame whose child each tab draws into.
-  local scroll = CreateFrame("ScrollFrame", nil, f, "UIPanelScrollFrameTemplate")
+  -- The page: a scroll frame whose child each tab draws into, with a thin flat bar
+  -- at the right that shows only when the page is longer than the window.
+  local scroll = CreateFrame("ScrollFrame", nil, f)
   scroll:SetPoint("TOPLEFT", PAD, -86)
-  scroll:SetPoint("BOTTOMRIGHT", -PAD - 22, PAD)
+  scroll:SetPoint("BOTTOMRIGHT", -PAD - BAR_W - BAR_GAP, PAD)
   local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(W - 2 * PAD - 22, 10)
+  child:SetSize(f:GetWidth() - 2 * PAD - BAR_W - BAR_GAP, 10)
   scroll:SetScrollChild(child)
   f.scroll, f.child = scroll, child
   f.pages = {}
 
+  local track = CreateFrame("Frame", nil, f)
+  track:SetPoint("TOPRIGHT", -PAD, -86)
+  track:SetPoint("BOTTOMRIGHT", -PAD, PAD + 14) -- clear of the resize corner
+  track:SetWidth(BAR_W)
+  S.Box(track, C.panel, C.panel)
+  local thumb = CreateFrame("Frame", nil, track)
+  thumb:SetWidth(BAR_W)
+  thumb:EnableMouse(true)
+  S.Box(thumb, C.line, C.line)
+  thumb:SetScript("OnEnter", function(self) S.Box(self, C.dim, C.dim) end)
+  thumb:SetScript("OnLeave", function(self) if not self.dragging then S.Box(self, C.line, C.line) end end)
+
+  local function range() return math.max(0, child:GetHeight() - scroll:GetHeight()) end
+  local function placeThumb()
+    local r = range()
+    track:SetShown(r > 0)
+    if r <= 0 then return end
+    local th = track:GetHeight()
+    local h = math.max(24, th * scroll:GetHeight() / child:GetHeight())
+    thumb:SetHeight(h)
+    thumb:ClearAllPoints()
+    thumb:SetPoint("TOP", 0, -(th - h) * scroll:GetVerticalScroll() / r)
+  end
+  local function scrollTo(v)
+    scroll:SetVerticalScroll(math.max(0, math.min(range(), v)))
+    placeThumb()
+  end
+  f.ScrollTo, f.PlaceThumb = scrollTo, placeThumb
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(_, delta) scrollTo(scroll:GetVerticalScroll() - delta * 48) end)
+  thumb:SetScript("OnMouseDown", function(self)
+    self.dragging = true
+    local _, y = GetCursorPosition()
+    self.fromY, self.fromV = y / self:GetEffectiveScale(), scroll:GetVerticalScroll()
+    self:SetScript("OnUpdate", function()
+      local _, cy = GetCursorPosition()
+      local moved = self.fromY - cy / self:GetEffectiveScale()
+      local room = track:GetHeight() - self:GetHeight()
+      if room > 0 then scrollTo(self.fromV + moved * range() / room) end
+    end)
+  end)
+  thumb:SetScript("OnMouseUp", function(self)
+    self.dragging = false
+    self:SetScript("OnUpdate", nil)
+    if not self:IsMouseOver() then S.Box(self, C.line, C.line) end
+  end)
+
+  -- Resize from the bottom-right corner. Never smaller than the default size, which
+  -- everything is measured to fit.
+  f:SetResizable(true)
+  if f.SetResizeBounds then f:SetResizeBounds(W, H, MAX_W, MAX_H)
+  else
+    if f.SetMinResize then f:SetMinResize(W, H) end
+    if f.SetMaxResize then f:SetMaxResize(MAX_W, MAX_H) end
+  end
+  local grip = CreateFrame("Button", nil, f)
+  grip:SetSize(14, 14)
+  grip:SetPoint("BOTTOMRIGHT", -3, 3)
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetHighlightTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Highlight")
+  grip:SetPushedTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Down")
+  grip:GetNormalTexture():SetVertexColor(unpack(C.dim))
+  grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    f:StopMovingOrSizing()
+    ns.db.ui.size = { math.floor(f:GetWidth() + 0.5), math.floor(f:GetHeight() + 0.5) }
+    savePlace()
+    f:Redraw()
+  end)
+
   function f:SelectTab(i)
     self.tabIndex = i
     ns.db.ui.tab = i
-    self.scroll:SetVerticalScroll(0)
+    self.ScrollTo(0)
     self:Redraw()
+  end
+
+  -- The where-you-are button: sell the Vendor group at a vendor, bank what Bank run
+  -- would light up at the bank, hidden anywhere else.
+  function f:UpdateHere()
+    local b = self.here
+    b.run = nil
+    if ns.bankOpen and ns.BankRunItems then
+      local items = ns.BankRunItems()
+      if #items > 0 then
+        b:SetLabel("Bank " .. #items .. (#items == 1 and " item" or " items"))
+        b.tip = "Puts in the bank what Bank run would light up: library books, crafting materials, and items for quests you haven't started."
+        b.run = ns.BankRunDeposit
+      end
+    elseif ns.merchantOpen and ns.AllVerdicts then
+      local group, stacks, value = {}, 0, 0
+      for _, e in ipairs((ns.AllVerdicts())) do
+        if e.v.key == "VENDOR" and e.holding.bags then
+          group[#group + 1] = e
+          stacks = stacks + #(e.holding.bags.slots or {})
+          value = value + (e.v.item.sellPrice or 0) * (e.holding.bags.count or e.v.count)
+        end
+      end
+      if stacks > 0 then
+        local n = math.min(stacks, 12)
+        b:SetLabel("Sell " .. n .. (stacks > 12 and (" of " .. stacks) or "") .. (stacks == 1 and " stack" or " stacks")
+          .. (value > 0 and (" · about " .. ns.Money(value)) or ""))
+        b.tip = "Sells your Vendor group, 12 stacks at a time, so every sale stays in the vendor's buyback tab."
+        b.run = function() ns.SellGroup(group) end
+      end
+    end
+    b:SetShown(b.run ~= nil)
+    self.sub:SetPoint("RIGHT", b.run and b or self.scan, "LEFT", -10, 0)
   end
 
   function f:Redraw()
     local me = ns.Me()
     if not me then return end
+    self:UpdateHere()
+    -- The status line, measured against the room left: it drops "after cleanup",
+    -- then the bank, rather than ever being cut off.
     local free, total = ns.BagSpace()
-    local space = free .. " of " .. total .. " bag slots free"
     local frees = ns.SlotsCleanupFrees and ns.SlotsCleanupFrees() or 0
-    if frees > 0 then space = space .. ", " .. (free + frees) .. " after cleanup" end
-    self.sub:SetText(ns.CharName() .. " · " .. space .. " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime)))
+    local name, slots = ns.CharName(), free .. " of " .. total .. " bag slots free"
+    local after = frees > 0 and (", " .. (free + frees) .. " after cleanup") or ""
+    local bank = " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime))
+    local room = self:GetWidth() - PAD - S.Measure(ns.title, 14) - 10 - 10
+      - (self.here:IsShown() and (self.here:GetWidth() + 6) or 0)
+      - self.scan:GetWidth() - 6 - self.close:GetWidth() - PAD
+    local text
+    for _, t in ipairs({
+      name .. " · " .. slots .. after .. bank,
+      name .. " · " .. slots .. bank,
+      name .. " · " .. slots,
+      slots,
+    }) do
+      text = t
+      if S.Measure(t, 12) <= room then break end
+    end
+    self.sub:SetText(text)
     for i, b in ipairs(self.tabButtons) do b:SetOn(i == self.tabIndex) end
     for i, page in pairs(self.pages) do page:SetShown(i == self.tabIndex) end
     local i = self.tabIndex
@@ -170,17 +315,24 @@ local function build()
     if not page then
       page = CreateFrame("Frame", nil, self.child)
       page:SetPoint("TOPLEFT")
-      page:SetWidth(self.child:GetWidth())
       self.pages[i] = page
     end
+    -- Widths follow the window, which can be resized.
+    local width = self:GetWidth() - 2 * PAD - BAR_W - BAR_GAP
+    self.child:SetWidth(width)
+    page:SetWidth(width)
     page:Show()
-    local h = ns.tabs[i].Draw(page, page:GetWidth()) or 10
+    local h = ns.tabs[i].Draw(page, width) or 10
     page:SetHeight(h)
     self.child:SetHeight(h)
+    self.ScrollTo(self.scroll:GetVerticalScroll()) -- keeps the place, within the new length
   end
 
   f:SetScript("OnShow", function(self) self:Redraw() end)
-  f:SetScript("OnHide", function() if ns.EndBrowsing then ns.EndBrowsing() end end)
+  f:SetScript("OnHide", function()
+    if ns.EndBrowsing then ns.EndBrowsing() end
+    if ns.CollapsePlaces then ns.CollapsePlaces() end
+  end)
   f.tabIndex = math.min(ns.db.ui.tab or 1, #ns.tabs)
   ns.window = f
   return f

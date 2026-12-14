@@ -152,6 +152,12 @@ end
 
 local chips, rows, sections = {}, {}, {}
 
+-- The place list shows what you picked, what's on the way, then the busiest places up
+-- to SHORT in all; More opens the rest until the window closes.
+local SHORT = 6
+local showAll, more = false, nil
+function ns.CollapsePlaces() showAll = false end
+
 local function chip(page, i)
   local b = chips[i]
   if not b then
@@ -404,17 +410,47 @@ function tab.Draw(page, width)
   end
   local y = intro:GetStringHeight() + 10
 
-  local buttons = {}
-  for i, area in ipairs(places) do
-    local b = chip(page, i)
-    b.area = area
-    b.dashed = not active[area]
-    b:SetLabel(Q.ZoneName(area) .. "  " .. count[area] .. (near[area] and "  · on the way" or ""))
-    b.textColor = near[area] and C.teal or nil
-    b:SetOn(set[area] == true)
-    buttons[#buttons + 1] = b
+  -- Which places show: picked and on the way always, then the busiest (places is
+  -- already busiest first), up to SHORT; the rest wait behind More.
+  local visible, shownCount = {}, 0
+  for _, area in ipairs(places) do
+    if set[area] or near[area] then visible[area] = true shownCount = shownCount + 1 end
   end
-  for i = #places + 1, #chips do chips[i]:Hide() end
+  for _, area in ipairs(places) do
+    if shownCount >= SHORT then break end
+    if not visible[area] then visible[area] = true shownCount = shownCount + 1 end
+  end
+  local hidden = #places - shownCount
+
+  local buttons, n = {}, 0
+  for _, area in ipairs(places) do
+    if showAll or visible[area] then
+      n = n + 1
+      local b = chip(page, n)
+      b.area = area
+      b.dashed = not active[area]
+      b:SetLabel(Q.ZoneName(area) .. "  " .. count[area] .. (near[area] and "  · on the way" or ""))
+      b.textColor = near[area] and C.teal or nil
+      b:SetOn(set[area] == true)
+      buttons[#buttons + 1] = b
+    end
+  end
+  for i = n + 1, #chips do chips[i]:Hide() end
+  if hidden > 0 then
+    if not more then
+      more = S.Button(page, "", function()
+        showAll = not showAll
+        ns.window:Redraw()
+      end, 12)
+    end
+    more:SetLabel(showAll and "Fewer" or ("More · " .. hidden))
+    more.textColor = C.dim
+    more.tip = showAll and "Back to the places you picked, the ones on the way, and the busiest." or "Shows every place your quest items point to."
+    more:SetOn(false)
+    buttons[#buttons + 1] = more
+  elseif more then
+    more:Hide()
+  end
   y = y + S.Flow(buttons, page, width, 0, y, 4) + 14
   if next(set) then
     y = y + ns.RouteMapButton(page, "headout", 0, y) + 14

@@ -108,8 +108,15 @@ local function row(page, i)
   r.mark.label:ClearAllPoints()
   r.mark.label:SetPoint("LEFT", r.mark.icon, "RIGHT", 6, 0)
   r.mark.fixedWidth = 10 + 12 + 6 + S.Measure("Mark", 12) + 10
-  r.wowhead = S.Button(r, "Wowhead", function(self) ns.ShowWowhead(self.itemID, self.itemName) end, 12)
-  r.wowhead.tip = "Shows this item's Wowhead link, ready to copy into your browser."
+  -- Wowhead: a square link icon, so the name gets the room a word would take.
+  r.wowhead = S.Button(r, "", function(self) ns.ShowWowhead(self.itemID, self.itemName) end, 12)
+  r.wowhead:SetWidth(r.wowhead:GetHeight())
+  r.wowhead.icon = r.wowhead:CreateTexture(nil, "OVERLAY")
+  r.wowhead.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\Link")
+  r.wowhead.icon:SetSize(14, 14)
+  r.wowhead.icon:SetPoint("CENTER")
+  r.wowhead.icon:SetVertexColor(unpack(C.text))
+  r.wowhead.tip = "Wowhead: shows this item's link, ready to copy into your browser."
   r.where = S.Text(r, 12, C.dim)
   r.where:SetWordWrap(false)
   r.name = S.Text(r, 13) -- wraps to a second line when it doesn't fit; never cut off

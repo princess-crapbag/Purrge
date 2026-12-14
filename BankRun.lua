@@ -138,6 +138,7 @@ end
 
 -- Put everything lit into the bank, as far as there's room.
 local function deposit()
+  if not ns.bankOpen then return end
   local free = 0
   for _, bag in ipairs(ns.bankIDs) do
     free = free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
@@ -155,6 +156,8 @@ local function deposit()
     ns.Print("Your bank may be too full for all of it. Whatever didn't fit is still lit up in your bags.")
   end
 end
+
+ns.BankRunDeposit = deposit
 
 local function setActive(on)
   active = on and true or false

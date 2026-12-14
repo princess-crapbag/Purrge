@@ -17,13 +17,17 @@ function Purrge_OnCompartmentLeave() GameTooltip:Hide() end
 -- Bag windows the button can sit on, in order of preference.
 local BAG_FRAMES = { "EUI_MainBagFrame", "ContainerFrameCombinedBags", "ContainerFrame1" }
 
-local button
-local function attach()
-  local host
+-- The bag window that's open now, if any.
+function ns.BagHost()
   for _, name in ipairs(BAG_FRAMES) do
     local f = _G[name]
-    if f and f:IsShown() then host = f break end
+    if f and f:IsShown() then return f end
   end
+end
+
+local button
+local function attach()
+  local host = ns.BagHost()
   if not host then return end
   if not button then
     button = S.Button(UIParent, "Cleanup", function() ns.Toggle() end, 12)
