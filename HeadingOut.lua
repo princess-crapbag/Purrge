@@ -247,6 +247,7 @@ local function addRow(parent, y, width, e)
   end
   -- One line per quest, each with Skip for now; the ones in your log open it when clicked.
   for _, l in ipairs(r.qlines) do l:Hide() end
+  for _, w in ipairs(r.waits or {}) do w:Hide() end
   r.skips = r.skips or {}
   for _, b in ipairs(r.skips) do b:Hide() end
   local skipW = S.Measure("Skip for now", 12) + 20
@@ -273,6 +274,21 @@ local function addRow(parent, y, width, e)
       skip:Show()
       local lh = line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
       qy = qy + math.max(lh, 18) + 8
+      -- What's left before you can hand it in, so you know before you set out.
+      r.waits = r.waits or {}
+      local wait = r.waits[n]
+      local waiting = inLog and Q.Waiting(rel.q.id)
+      if waiting then
+        if not wait then wait = S.Text(r, 12, C.orange) r.waits[n] = wait end
+        wait:ClearAllPoints()
+        wait:SetPoint("TOPLEFT", 0, -(qy - 6))
+        wait:SetWidth(width - skipW - 10)
+        wait:SetText("Not ready: " .. waiting)
+        wait:Show()
+        qy = qy + wait:GetStringHeight() + 4
+      elseif wait then
+        wait:Hide()
+      end
     end
   end
   if n == 0 then
@@ -389,6 +405,21 @@ function tab.Draw(page, width)
       if e.active then active[area] = true end
     end
   end
+  -- Quests in your log you can't hand in yet, by where they're handed in.
+  -- notReady[area] = { [quest name] = true }; waits = { [quest name] = { why, rels } }
+  local notReady, waits = {}, {}
+  for _, e in ipairs(items) do
+    for _, rel in ipairs(e.quests) do
+      local why = Q.Status(rel.q) == "log" and Q.Waiting(rel.q.id)
+      if why then
+        waits[rel.q.name] = waits[rel.q.name] or { why = why, rels = e.quests }
+        for _, area in ipairs(Q.PlacesNow(rel.q)) do
+          notReady[area] = notReady[area] or {}
+          notReady[area][rel.q.name] = true
+        end
+      end
+    end
+  end
   -- Forget picks that no longer have anything, skipped quests included, so a pick
   -- comes back with its quests when you bring them back.
   local anyAt = {}
@@ -440,7 +471,11 @@ function tab.Draw(page, width)
       local b = chip(page, n)
       b.area = area
       b.dashed = not active[area]
-      b:SetLabel(Q.ZoneName(area) .. "  " .. count[area] .. (near[area] and "  · on the way" or ""))
+      local nr = 0
+      for _ in pairs(notReady[area] or {}) do nr = nr + 1 end
+      -- Orange on a plain chip, dark brown on a picked (gold) one, so it reads on both.
+      local nrText = nr > 0 and ("  |cff" .. (set[area] and "7a3d00" or "ff9e2e") .. "· " .. nr .. " not ready|r") or ""
+      b:SetLabel(Q.ZoneName(area) .. "  " .. count[area] .. (near[area] and "  · on the way" or "") .. nrText)
       b.textColor = near[area] and C.teal or nil
       b:SetOn(set[area] == true)
       buttons[#buttons + 1] = b
@@ -468,6 +503,65 @@ function tab.Draw(page, width)
   elseif page.routeMapButton then
     page.routeMapButton:Hide()
     if page.clearRouteButton then page.clearRouteButton:Hide() end
+  end
+
+  -- Say before you set out which quests on this route can't be handed in yet.
+  local held = {}
+  for area in pairs(set) do
+    for name in pairs(notReady[area] or {}) do held[name] = true end
+  end
+  local heldNames = {}
+  for name in pairs(held) do heldNames[#heldNames + 1] = name end
+  table.sort(heldNames)
+  local box = page.notReady
+  if #heldNames > 0 then
+    if not box then
+      box = CreateFrame("Frame", nil, page)
+      box.title = S.Text(box, 13, C.orange)
+      box.title:SetPoint("TOPLEFT", 10, -8)
+      box.text = S.Text(box, 12, C.dim)
+      box.skip = S.Button(box, "", function(self)
+        for _, name in ipairs(self.names) do ns.SkipQuest(name, waits[name] and waits[name].rels or {}) end
+      end, 12)
+      box.skip.tip = "Not doing these this run: their items leave this trip until you bring them back."
+      page.notReady = box
+    end
+    local n = #heldNames
+    box.skip.names = heldNames
+    box.skip:SetLabel(n == 1 and "Skip it for now" or n == 2 and "Skip both for now" or ("Skip all " .. n .. " for now"))
+    -- Group the quests by what they're waiting on: "A and B: needs Neutral with ...".
+    local byWhy, whys = {}, {}
+    for _, name in ipairs(heldNames) do
+      local why = waits[name].why
+      if not byWhy[why] then byWhy[why] = {} whys[#whys + 1] = why end
+      table.insert(byWhy[why], name)
+    end
+    local lines = {}
+    for _, why in ipairs(whys) do
+      local list = byWhy[why]
+      local names = #list == 1 and list[1] or (table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list])
+      lines[#lines + 1] = names .. ": " .. why:gsub("^%u", string.lower) .. "."
+    end
+    local textW = width - 20 - box.skip:GetWidth() - 10
+    box.title:SetWidth(textW)
+    box.title:SetText(n == 1 and "1 quest on this route can't be handed in yet"
+      or (n .. " quests on this route can't be handed in yet"))
+    box.text:ClearAllPoints()
+    box.text:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -3)
+    box.text:SetWidth(textW)
+    box.text:SetText(table.concat(lines, "|n"))
+    local h = 8 + box.title:GetStringHeight() + 3 + box.text:GetStringHeight() + 8
+    h = math.max(h, box.skip:GetHeight() + 16)
+    box.skip:ClearAllPoints()
+    box.skip:SetPoint("RIGHT", box, "RIGHT", -10, 0)
+    box:ClearAllPoints()
+    box:SetPoint("TOPLEFT", 0, -y)
+    box:SetSize(width, h)
+    S.Box(box, { 0.165, 0.122, 0.071, 1 }, { 0.420, 0.290, 0.118, 1 })
+    box:Show()
+    y = y + h + 10
+  elseif box then
+    box:Hide()
   end
 
   for _, s in ipairs(sections) do s:Hide() end
