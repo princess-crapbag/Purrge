@@ -1,3 +1,15 @@
+# Purrge 0.3.0
+
+- **Routes with flights and boats**: the world map route now says how to get there. "1. Fly from Everlook, Winterspring to Talonbranch Glade, Felwood. Next: Run to NPC Kernda." It flies between stops that are far apart, takes the boat or zeppelin between continents, and puts each stop on the person who takes the quest. Purrge learns which flight paths you know whenever you open a flight map.
+- **Not ready yet**: Heading out says which quests on your route can't be handed in yet and why ("Needs Neutral with Timbermaw Hold (you're Unfriendly)", "0/1 Parchment Created"), while you plan. One button skips them for this trip.
+- **Forever's secrets**: Purrge knows the items of Forever's secrets, including Dawn Waker, the Scarlet Monastery echoes, Alcaz Prison and Traveler's Symbols. It keeps them until you have the reward, then lets the leftovers go. Plus notes for 51 dungeon keys, reusable items and Forever quest items.
+- **Tags**: Keep rows are tagged Secret, Rep, Quest, Dungeon, Profession, Class or Fun, and you can add your own. Filter the Keep group by tag.
+- **Delete a whole group**: a window lists every item in the Delete group first, then deletes them. Kept items are never in it.
+- **Bank run both ways**: at the bank, Take out lights up what's worth carrying and moves it to your bags in one click. Alt-click an item to leave it out of either trip.
+- **Auction alt**: pick the character you mail things to for selling, and Purrge suggests mailing auction items to them. You can add alts from another WoW account too.
+- **Smarter reasons**: profession tools are kept when you have the profession, consumables name what they do, and with ItemTree installed Purrge asks it before saying to sell or delete anything.
+- **Window**: a title bar and edge you can drag from (with a highlight you can make softer in Settings), resizing from the corner, a sell or bank button for where you are, a cog for Settings, key bindings, and it steps aside during combat.
+
 # Purrge 0.2.0
 
 - **Bank run**: a new button next to Cleanup above your bags. In town, it lights up what in your bags can wait in the bank (library books, crafting materials like herbs, leather and ore, and items for quests you haven't started) and dims everything else. With the bank open, one click puts them all in. Needs EllesmereUI Bags.
