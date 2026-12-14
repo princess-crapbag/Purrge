@@ -40,6 +40,59 @@ ns.ItemTags = {
   [273128] = { "Profession" },         -- Maker's Spark: Enchanting
 }
 
+-- Tags for the keys and quest items in Notes.lua.
+ns.ItemTags[5396] = ns.ItemTags[5396] or { "Quest" }
+ns.ItemTags[6893] = ns.ItemTags[6893] or { "Dungeon" }
+ns.ItemTags[7146] = ns.ItemTags[7146] or { "Dungeon" }
+ns.ItemTags[8703] = ns.ItemTags[8703] or { "Profession" }
+ns.ItemTags[9173] = ns.ItemTags[9173] or { "Fun" }
+ns.ItemTags[9241] = ns.ItemTags[9241] or { "Dungeon" }
+ns.ItemTags[10790] = ns.ItemTags[10790] or { "Profession" }
+ns.ItemTags[10791] = ns.ItemTags[10791] or { "Profession" }
+ns.ItemTags[11000] = ns.ItemTags[11000] or { "Dungeon" }
+ns.ItemTags[11078] = ns.ItemTags[11078] or { "Quest" }
+ns.ItemTags[11140] = ns.ItemTags[11140] or { "Dungeon" }
+ns.ItemTags[11197] = ns.ItemTags[11197] or { "Dungeon" }
+ns.ItemTags[11511] = ns.ItemTags[11511] or { "Quest" }
+ns.ItemTags[12344] = ns.ItemTags[12344] or { "Dungeon" }
+ns.ItemTags[12382] = ns.ItemTags[12382] or { "Dungeon" }
+ns.ItemTags[13209] = ns.ItemTags[13209] or { "Rep" }
+ns.ItemTags[13523] = ns.ItemTags[13523] or { "Quest" }
+ns.ItemTags[13704] = ns.ItemTags[13704] or { "Dungeon" }
+ns.ItemTags[16309] = ns.ItemTags[16309] or { "Dungeon" }
+ns.ItemTags[18646] = ns.ItemTags[18646] or { "Class" }
+ns.ItemTags[18659] = ns.ItemTags[18659] or { "Class" }
+ns.ItemTags[18665] = ns.ItemTags[18665] or { "Class" }
+ns.ItemTags[19812] = ns.ItemTags[19812] or { "Rep" }
+ns.ItemTags[20422] = ns.ItemTags[20422] or { "Rep" }
+ns.ItemTags[20451] = ns.ItemTags[20451] or { "Rep" }
+ns.ItemTags[22057] = ns.ItemTags[22057] or { "Dungeon" }
+ns.ItemTags[211527] = ns.ItemTags[211527] or { "Fun" }
+ns.ItemTags[238345] = ns.ItemTags[238345] or { "Quest" }
+ns.ItemTags[255663] = ns.ItemTags[255663] or { "Rep" }
+ns.ItemTags[259357] = ns.ItemTags[259357] or { "Quest" }
+ns.ItemTags[262888] = ns.ItemTags[262888] or { "Profession" }
+ns.ItemTags[262889] = ns.ItemTags[262889] or { "Profession" }
+ns.ItemTags[262890] = ns.ItemTags[262890] or { "Profession" }
+ns.ItemTags[262902] = ns.ItemTags[262902] or { "Rep" }
+ns.ItemTags[263992] = ns.ItemTags[263992] or { "Dungeon" }
+ns.ItemTags[265821] = ns.ItemTags[265821] or { "Quest" }
+ns.ItemTags[267089] = ns.ItemTags[267089] or { "Dungeon" }
+ns.ItemTags[268520] = ns.ItemTags[268520] or { "Quest" }
+ns.ItemTags[270312] = ns.ItemTags[270312] or { "Quest" }
+ns.ItemTags[270313] = ns.ItemTags[270313] or { "Quest" }
+ns.ItemTags[272124] = ns.ItemTags[272124] or { "Quest" }
+ns.ItemTags[273801] = ns.ItemTags[273801] or { "Quest" }
+ns.ItemTags[274026] = ns.ItemTags[274026] or { "Fun" }
+ns.ItemTags[274162] = ns.ItemTags[274162] or { "Quest" }
+ns.ItemTags[275957] = ns.ItemTags[275957] or { "Quest" }
+ns.ItemTags[277504] = ns.ItemTags[277504] or { "Class" }
+ns.ItemTags[277507] = ns.ItemTags[277507] or { "Dungeon" }
+ns.ItemTags[281282] = ns.ItemTags[281282] or { "Fun" }
+ns.ItemTags[282006] = ns.ItemTags[282006] or { "Fun" }
+ns.ItemTags[282285] = ns.ItemTags[282285] or { "Profession" }
+ns.ItemTags[284869] = ns.ItemTags[284869] or { "Class" }
+
 ---------------------------------------------------------------------------
 -- Forever secrets. Each item: the secret's name, what to do with it, and, when the
 -- secret gives something Purrge can see, the reward that means you've finished.
@@ -47,27 +100,33 @@ ns.ItemTags = {
 -- conquestcapped, blazingboost, kami-labs and Icy Veins guides (2026-12-14).
 ---------------------------------------------------------------------------
 
+-- Dawn Waker was solved on 2026-12-10 (Eluvi'tor). Guides don't say which items the
+-- final ritual uses up, so once you have Eluvi'tor the leftovers are your call, not tossed.
 local DAWN = "Dawn Waker secret"
-local dawnKeep = " Nobody has solved it yet, so keep it."
+local dawnKeep = " Keep it until you've finished the secret."
+local DAWN_DONE = { 284042 }
+local dawnDone = "you have Eluvi'tor, so you've finished it. Guides don't say whether more follows, so it's your call."
 ns.Secrets = {
-  [280612] = { DAWN, "Light it to reveal hidden things, like the Ancient Hilt on Zephras Isle. It's never used up." .. dawnKeep },
-  [264908] = { DAWN, "Wear it to see hidden people and objects." .. dawnKeep },
-  [272313] = { DAWN, "Take it to Ealaane Nimbuswalker." .. dawnKeep },
-  [282315] = { DAWN, "The hilt Ealaane gives back." .. dawnKeep },
-  [264501] = { DAWN, "Take it to Ealaane Nimbuswalker." .. dawnKeep },
-  [276188] = { DAWN, "The blade Ealaane gives back." .. dawnKeep },
-  [279276] = { DAWN, "20 make the Mathystral Amulet." .. dawnKeep },
-  [279277] = { DAWN, "Use it at the Fathom Stone to call Baron Marinous." .. dawnKeep },
-  [282337] = { DAWN, "Cleanse it into the Cleansed Water Globe." .. dawnKeep },
-  [282699] = { DAWN, "A later step needs it again." .. dawnKeep },
-  [282406] = { DAWN, "Opens Narassin's Strongbox in the Tower of Althalaxx." .. dawnKeep },
-  [282404] = { DAWN, "From Narassin's Strongbox." .. dawnKeep },
-  [282548] = { DAWN, "Used in the Shrine of Coalescence ritual." .. dawnKeep },
-  [282547] = { DAWN, "Used in the Shrine of Coalescence ritual." .. dawnKeep },
-  [282431] = { DAWN, "20 are used in the Shrine of Coalescence ritual." .. dawnKeep },
-  [282712] = { DAWN, "A later step, by one guide's account, and a level 50 enchant quest item worth a lot on the auction house." .. dawnKeep },
-  [282707] = { DAWN, "A later step, by one guide's account." .. dawnKeep },
-  [283387] = { DAWN, "A later step, by one guide's account." .. dawnKeep },
+  [280612] = { DAWN, "Light it to reveal hidden things, like the Ancient Hilt on Zephras Isle. It's never used up." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [264908] = { DAWN, "Wear it to see hidden people and objects. Keep it: it may matter for what comes next." },
+  [272313] = { DAWN, "Take it to Ealaane Nimbuswalker." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282315] = { DAWN, "The hilt Ealaane gives back." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [264501] = { DAWN, "Take it to Ealaane Nimbuswalker." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [276188] = { DAWN, "The blade Ealaane gives back; channel it at Altairus's lair in the final ritual. Keep it." },
+  [18348]  = { DAWN, "One player channels Quel'Serrar in the final ritual at Altairus's lair. Keep it." },
+  [282291] = { DAWN, "The Shen'dorei Wisp, from finishing it. It glows with Ancient Wisdom at the Ruins of Isildien and the Tower of Althalaxx, which may lead somewhere. Keep it." },
+  [279276] = { DAWN, "20 make the Mathystral Amulet." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [279277] = { DAWN, "Use it at the Fathom Stone to call Baron Marinous." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282337] = { DAWN, "Cleanse it into the Cleansed Water Globe." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282699] = { DAWN, "A later step needs it again." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282406] = { DAWN, "Opens Narassin's Strongbox in the Tower of Althalaxx." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282404] = { DAWN, "From Narassin's Strongbox." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282548] = { DAWN, "Used in the Shrine of Coalescence ritual." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282547] = { DAWN, "Used in the Shrine of Coalescence ritual." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282431] = { DAWN, "20 are used in the Shrine of Coalescence ritual." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282712] = { DAWN, "A later step, by one guide's account, and a level 50 enchant quest item worth a lot on the auction house." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [282707] = { DAWN, "From Lorekeeper Lydros: use it on the Ancient Hilt for the final ritual." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+  [283387] = { DAWN, "A later step, by one guide's account." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
 
   [276561] = { "Lyn the Ignored secret", "Use it at the Ambermill Leyline Focus to make the Tome of Dalaran." },
   [275989] = { "Lyn the Ignored secret", "Summons Lyn, a hidden boss in City of Dalaran. Use it on the purple rune past Atrexis. It's never used up, so keep it." },
@@ -81,17 +140,31 @@ ns.Secrets = {
   [221314] = { "Traveler's Symbols secret", "A clue for the hidden quest Ever After in Blackrock Depths. Guides disagree on whether it's needed, so it's your call.",
     key = "CALL", done = { 221315 }, doneKey = "DELETE", doneWhy = "you have the Traveler's Symbols toy, so you're done with it." },
 
-  [215425] = { "Scarlet Monastery echoes secret", "Part of an unsolved secret, so keep it." },
-  [215426] = { "Scarlet Monastery echoes secret", "Part of an unsolved secret, so keep it." },
-  [215427] = { "Scarlet Monastery echoes secret", "Part of an unsolved secret, so keep it." },
-  [215428] = { "Scarlet Monastery echoes secret", "Part of an unsolved secret, so keep it." },
+
+  [215425] = { "Scarlet Monastery echoes secret", "Use it on the Warrior statue in the library (order: Swamp, Arathi, Theramore, Graveyard) for the Scarlet Banner.", done = { 278030 } },
+  [215427] = { "Scarlet Monastery echoes secret", "Use it on the Mage statue in the library (order: Swamp, Arathi, Theramore, Graveyard) for the Scarlet Banner.", done = { 278030 } },
+  [215428] = { "Scarlet Monastery echoes secret", "Use it on the Paladin statue in the library (order: Swamp, Arathi, Theramore, Graveyard) for the Scarlet Banner.", done = { 278030 } },
+  [215426] = { "Scarlet Monastery echoes secret", "Use it on the Priest statue in the library (order: Swamp, Arathi, Theramore, Graveyard) for the Scarlet Banner.", done = { 278030 } },
 
   [281350] = { "Sleeping Bag secret", "Opens a satchel in Riverglades. Unsolved, so keep it." },
   [284092] = { "Sleeping Bag secret", "Opens a satchel in Riverglades. Unsolved, so keep it." },
   [284093] = { "Sleeping Bag secret", "Opens a satchel in Riverglades. Unsolved, so keep it." },
   [281358] = { "Sleeping Bag secret", "Nobody has found the lock it opens yet, so keep it." },
   [281356] = { "Sleeping Bag secret", "Read it at Dreadmaul Hold. Unsolved, so keep it." },
-  [271745] = { "Sleeping Bag secret", "Part of an unsolved secret, so keep it." },
+  [281347] = { "Sleeping Bag secret", "The clue from the Undercity sewers that points to Blackrock Mountain. Unsolved, so keep it." },
+  [271745] = { "Bloody Map secret", "From Open the Maw. Nobody has found where its X leads yet, so keep it." },
+
+  [277490] = { "Coldflame Saber secret", "Mages: right-click it with the Blade of Silverlaine in your bags to make the Coldflame Saber.", done = { 276631 },
+    doneKey = "SELL", doneWhy = "you have the Coldflame Saber, so this is spare." },
+  [273637] = { "Coldflame Saber secret", "Mages turn it into the Coldflame Saber with a Scroll of the Saber.", done = { 276631 },
+    doneKey = "SELL", doneWhy = "you have the Coldflame Saber, so this is spare." },
+  [278051] = { "Silver of the Waves secret", "Take it to Khara Deepwater in Loch Modan.", done = { 281256 },
+    doneKey = "DELETE", doneWhy = "you have the Repurposed Hair Band, so you're done with it." },
+  [279537] = { "Malignant Root secret", "Trade them to Rethiel the Greenwarden in the Wetlands for the Malignant Root ring.", done = { 282283 },
+    doneKey = "DELETE", doneWhy = "you have the Malignant Root, so you're done with them." },
+  [213421] = { "Strahnbrad secret", "A clue: hit both forge bellows in Strahnbrad with fire to call the Ancient Fire Elemental.", done = { 277206 },
+    doneKey = "DELETE", doneWhy = "you have the Brilliant Cloak, so you're done with it." },
+  [268812] = { "Whispering Horror secret", "Bring it to Father Lankester in Undercity for reputation." },
 
   [284715] = { "Partners in Crime secret", "Unsolved, so keep it." },
   [284716] = { "Partners in Crime secret", "Unsolved, so keep it." },
