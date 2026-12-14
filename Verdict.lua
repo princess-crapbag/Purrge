@@ -172,6 +172,47 @@ end
 -- Everything else, by type.
 ---------------------------------------------------------------------------
 
+-- Profession tools: white gear (or trade goods) a profession needs in your bags. The
+-- general rules would call them junk. Names checked against QuestieDB 2026-12-14.
+local TOOLS = {
+  [2901] = { "Mining", "Mining Pick: you need it in your bags to mine." },
+  [7005] = { "Skinning", "Skinning Knife: you need it in your bags to skin." },
+  [5956] = { "Blacksmithing", "Blacksmith Hammer: most Blacksmithing recipes need it in your bags." },
+  [6219] = { "Engineering", "Arclight Spanner: many Engineering recipes need it in your bags." },
+  [10498] = { "Engineering", "Gyromatic Micro-Adjustor: some Engineering recipes need it in your bags." },
+  [9149] = { "Alchemy", "Philosopher's Stone: Alchemy transmutes, like Arcanite, need it in your bags." },
+  [6218] = { "Enchanting", "Runed Copper Rod: Enchanting recipes need a rod in your bags." },
+  [6339] = { "Enchanting", "Runed Silver Rod: Enchanting recipes need a rod in your bags." },
+  [11130] = { "Enchanting", "Runed Golden Rod: Enchanting recipes need a rod in your bags." },
+  [11145] = { "Enchanting", "Runed Truesilver Rod: Enchanting recipes need a rod in your bags." },
+  [16207] = { "Enchanting", "Runed Arcanite Rod: Enchanting recipes need a rod in your bags." },
+  [6256] = { "Fishing", "A fishing pole." },
+  [6365] = { "Fishing", "A fishing pole." },
+  [6366] = { "Fishing", "A fishing pole." },
+  [6367] = { "Fishing", "A fishing pole." },
+  [12225] = { "Fishing", "A fishing pole." },
+  [19022] = { "Fishing", "A fishing pole." },
+  [19970] = { "Fishing", "A fishing pole." },
+}
+
+-- Trade goods filed as "other", where the item itself says which craft uses it.
+local MATERIAL_PROF = {
+  [4471] = "Cooking",   -- Flint and Tinder: lights a Basic Campfire
+  [3713] = "Cooking",   -- Soothing Spices
+  [3371] = "Alchemy",   -- Empty Vial
+  [3372] = "Alchemy",   -- Leaded Vial
+  [8925] = "Alchemy",   -- Crystal Vial
+  [18256] = "Alchemy",  -- Imbued Vial
+  [12363] = "Alchemy",  -- Arcane Crystal: the Arcanite transmute
+}
+
+-- What using the item does, by the name of its spell ("Use: ..."), or nil.
+local function useOf(itemID)
+  if not GetItemSpell then return nil end
+  local ok, name = pcall(GetItemSpell, itemID)
+  return ok and type(name) == "string" and name ~= "" and name or nil
+end
+
 local function typeVerdict(itemID, item, holding)
   local me = ns.Me()
   local level = me.level or 1
@@ -179,6 +220,12 @@ local function typeVerdict(itemID, item, holding)
   local req, sell = item.reqLevel or 0, item.sellPrice or 0
 
   if quality == 0 then return "SELL", "Gray item, only worth vendoring (" .. money(sell) .. ")." end
+  local tool = TOOLS[itemID]
+  if tool then
+    if ns.HasProfession(tool[1]) then return "KEEP", tool[2] .. " You have " .. tool[1] .. "." end
+    local v, why = sendTo(tool[1] .. " tool", { tool[1] })
+    return v, tool[2] .. " " .. why
+  end
   if itemID == 6265 then return "KEEP", "Soul shards. Keep 10 to 15 and let the rest go." end
   if classID == 13 then return "KEEP", "Key: it opens a dungeon or door." end
 
@@ -214,7 +261,9 @@ local function typeVerdict(itemID, item, holding)
       if trivialItem then return "SELL", "Low-level potion, scroll or bandage. Too weak for this character now." end
       return "KEEP", "Potion, scroll or bandage you can still use."
     end
-    return "KEEP", "Something you can use."
+    local use = useOf(itemID)
+    if use then return "KEEP", "You can use it: " .. use .. "." end
+    return "CALL", "A consumable with no use Purrge can find. Keep it only if you know what it's for."
   end
 
   if classID == 2 or classID == 4 then
@@ -225,7 +274,13 @@ local function typeVerdict(itemID, item, holding)
       return "SELL", "Gear for level " .. req .. ". You're " .. level .. ". Vendor it for " .. money(sell) .. " or put it on the auction house."
     end
     if quality >= 2 and level < req then return "KEEP", "An upgrade for later: you can wear it at level " .. req .. "." end
-    if quality <= 1 and level >= 5 then return "SELL", "White gear. Vendor it for " .. money(sell) .. "." end
+    if quality <= 1 and level >= 5 then
+      local use = useOf(itemID)
+      if use then
+        return "CALL", "White gear with a use: " .. use .. ". Keep it if you use that; otherwise vendor it for " .. money(sell) .. "."
+      end
+      return "SELL", "White gear with no special effect. Vendor it for " .. money(sell) .. "."
+    end
     return "CALL", "Gear" .. (req > 0 and (" for level " .. req) or "") .. ". Keep it if you wear it or plan to. Otherwise vendor it for " .. money(sell) .. "."
   end
 
@@ -256,7 +311,12 @@ local function typeVerdict(itemID, item, holding)
       if ns.HasProfession("Cooking") then return "KEEP", "Cooking ingredient." end
       return sendTo("Cooking ingredient", { "Cooking" })
     end
-    return "KEEP", "A crafting material."
+    local prof = MATERIAL_PROF[itemID]
+    if prof then
+      if ns.HasProfession(prof) then return "KEEP", "Used in " .. prof .. ", which you have." end
+      return sendTo(prof .. " material", { prof })
+    end
+    return "KEEP", "A general crafting material several professions use, so Purrge keeps it."
   end
 
   if classID == 5 then return "KEEP", "Reagent." end
@@ -265,7 +325,13 @@ local function typeVerdict(itemID, item, holding)
     if alreadyKnown(itemID, holding) then
       return "DELETE", "You've already learned this, so the item itself does nothing more. Delete it or vendor it for " .. money(sell) .. "."
     end
-    return "KEEP", "Miscellaneous item: a pet, toy or Forever item."
+    if subID == 2 then return "KEEP", "A companion pet you can summon." end
+    if subID == 5 then return "KEEP", "A mount." end
+    if subID == 3 then return "KEEP", "A holiday item." end
+    local use = useOf(itemID)
+    if use then return "KEEP", "You can use it: " .. use .. "." end
+    return "CALL", "Purrge can't find a use or a quest for it. It may be a Forever item Purrge doesn't know yet, so keep it if you're not sure."
+      .. (sell > 0 and (" It sells for " .. money(sell) .. ".") or "")
   end
 
   return "CALL", "No rule covers this kind of item. Your call."
