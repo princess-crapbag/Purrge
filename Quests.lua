@@ -264,8 +264,16 @@ end
 
 -- Ready to hand in right now.
 function Q.Ready(questID)
-  if C_QuestLog.ReadyForTurnIn then return C_QuestLog.ReadyForTurnIn(questID) == true end
-  return C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true
+  if C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(questID) == true then return true end
+  if C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true then return true end
+  -- A quest that only asks you to take something to someone (Winterfall Ritual Totem,
+  -- Return to Tinkee) has no objectives, so the game never calls it complete: it's
+  -- ready the moment it's in your log.
+  if Q.InLog(questID) and C_QuestLog.GetQuestObjectives then
+    local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
+    if ok and type(objectives) == "table" and #objectives == 0 then return true end
+  end
+  return false
 end
 
 -- A step before this quest is in the log: the chain is underway.
