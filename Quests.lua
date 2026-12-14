@@ -374,14 +374,34 @@ function Q.Places(q)
   return places
 end
 
--- Where a quest still sends you: once it's ready to hand in, only where you hand it in.
--- The zone it's filed under in your quest log doesn't count by then.
+-- Where a quest still sends you: once it's in your log, where you hand it in. The zone
+-- it's filed under doesn't count; a quest you haven't started still points there.
 function Q.PlacesNow(q)
-  if q.id and Q.InLog(q.id) and Q.Ready(q.id) then
+  if q.id and Q.InLog(q.id) then
     local fin = Q.Finisher(q)
     if fin and fin.area then return { fin.area } end
   end
   return Q.Places(q)
+end
+
+-- What's left before you can hand a quest in, in words, or nil when it's ready.
+-- "Needs Neutral with Timbermaw Hold (you're Unfriendly)", "Winterfall Spirit Beads: 3/6".
+function Q.Waiting(questID)
+  if not Q.InLog(questID) or Q.Ready(questID) then return nil end
+  local ok, objectives = pcall(C_QuestLog.GetQuestObjectives, questID)
+  if not (ok and type(objectives) == "table") then return nil end
+  local left = {}
+  for _, o in ipairs(objectives) do
+    if not o.finished and o.text then
+      local have, want, faction = o.text:match("^(.-) / (%a+) (.+)$")
+      if o.type == "reputation" and have then
+        left[#left + 1] = "Needs " .. want .. " with " .. faction .. " (you're " .. have .. ")"
+      else
+        left[#left + 1] = o.text
+      end
+    end
+  end
+  return #left > 0 and table.concat(left, "; ") or nil
 end
 
 function Q.Neighbors(areaID)

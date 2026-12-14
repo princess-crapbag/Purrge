@@ -110,12 +110,16 @@ local function apart(a1, x1, y1, a2, x2, y2)
   return (ns.ZoneHops and ns.ZoneHops(a1, a2) or 5) * 1000
 end
 
+-- Zones you only reach through a tunnel: close on the map, far to ride. Their flight
+-- path counts only for a stop inside them.
+local WALLED = { [493] = true } -- Moonglade
+
 -- The known flight master nearest a spot, on the same continent.
 local function nearest(area, x, y)
   local cont = D.continent[area]
   local best, bestD
   for _, fm in ipairs(flightMasters()) do
-    if D.continent[fm.area] == cont and ns.FlightKnown(fm) then
+    if D.continent[fm.area] == cont and ns.FlightKnown(fm) and (not WALLED[fm.area] or fm.area == area) then
       local d = apart(area, x, y, fm.area, fm.x, fm.y)
       if not best or d < bestD then best, bestD = fm, d end
     end

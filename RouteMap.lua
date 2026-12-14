@@ -216,7 +216,10 @@ function pin:OnMouseEnter()
     if stop.who and stop.label then
       GameTooltip:AddLine("Turn in:", C.dim[1], C.dim[2], C.dim[3])
     end
-    for _, q in ipairs(stop.quests or {}) do GameTooltip:AddLine(q.name, 1, 1, 1) end
+    for _, q in ipairs(stop.quests or {}) do
+      GameTooltip:AddLine(q.name, 1, 1, 1)
+      if q.waiting then GameTooltip:AddLine("Not ready: " .. q.waiting, 1.00, 0.62, 0.18, true) end
+    end
     if stop.items and #stop.items > 0 then
       GameTooltip:AddLine(table.concat(stop.items, ", "), C.dim[1], C.dim[2], C.dim[3], true)
     end

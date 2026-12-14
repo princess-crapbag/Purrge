@@ -105,16 +105,15 @@ function ns.ClearHeadingOut() wipe(chosen()) end
 -- zone you also picked, or where you are, when there are two.
 function ns.HeadingOutRoute()
   local set = chosen()
-  -- One stop per person you hand things to in a zone ("Kernda, Felwood"), and one for the
-  -- zone itself when a quest there isn't ready to hand in yet ("Burning Steppes").
+  -- One stop per person you hand things to ("Kernda, Felwood"), for every quest in your
+  -- log; a quest you haven't started, or whose hand-in Purrge can't place, gets its zone.
   local byArea, byKey = {}, {}
   for _, e in ipairs(ns.PendingQuestItems()) do
     for _, rel in ipairs(e.quests) do
       for _, area in ipairs(Q.PlacesNow(rel.q)) do
         if set[area] then
           local fin = Q.Finisher(rel.q)
-          local ready = Q.InLog(rel.q.id) and Q.Ready(rel.q.id)
-          local person = ready and fin and fin.area == area and fin.x and fin.name
+          local person = Q.InLog(rel.q.id) and fin and fin.area == area and fin.x and fin.name
           local key = area .. "|" .. (person or "")
           local stop = byKey[key]
           if not stop then
@@ -134,7 +133,7 @@ function ns.HeadingOutRoute()
           end
           if not stop.seenQ[rel.q.name] then
             stop.seenQ[rel.q.name] = true
-            stop.quests[#stop.quests + 1] = { name = rel.q.name }
+            stop.quests[#stop.quests + 1] = { name = rel.q.name, waiting = Q.Waiting(rel.q.id) }
           end
         end
       end
