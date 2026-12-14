@@ -91,6 +91,17 @@ end
 
 function ns.CharName() return UnitName("player") end
 
+-- The character you mail things to for selling, picked in Clean up; saved for the
+-- whole account. Nil when none is picked, or when you're playing it.
+function ns.AuctionAlt()
+  local name = ns.db and ns.db.ui and ns.db.ui.auctionAlt
+  if name and name ~= ns.CharName() then return name end
+end
+function ns.SetAuctionAlt(name)
+  ns.db.ui.auctionAlt = name
+  ns.Refresh()
+end
+
 -- Free and total slots across your bags (the backpack and the four bag slots).
 function ns.BagSpace()
   local free, total = 0, 0

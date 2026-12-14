@@ -256,6 +256,43 @@ function tab.Draw(page, width)
   end
   header.action:Hide()
   header.action.run = nil
+  -- Auction alt picker, at the right of the Send to alt and Auction house titles.
+  if not header.pick then
+    header.pick = S.Button(header, "", function(self) ns.OpenAltPicker(self) end, 12)
+    header.pick.chev = header.pick:CreateTexture(nil, "OVERLAY")
+    header.pick.chev:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
+    header.pick.chev:SetSize(10, 10)
+    header.pick.chev:SetRotation(-math.pi / 2) -- the right-pointing arrow, turned to point down
+    header.pick.chev:SetVertexColor(unpack(C.dim))
+    header.pick.chev:SetPoint("RIGHT", -8, 0)
+    header.pickLabel = S.Text(header, 12, C.dim)
+    header.pickLabel:SetWordWrap(false)
+    header.pickLabel:SetText("Auction alt")
+  end
+  local showPick = not searching and (filter == "ALT" or filter == "AUCTION")
+  header.text:ClearAllPoints()
+  header.text:SetPoint("TOPLEFT", 0, -4)
+  if showPick then
+    local alt = ns.db.ui.auctionAlt
+    local pick = header.pick
+    pick:SetLabel(alt or "Pick an auction alt")
+    pick.label:ClearAllPoints()
+    pick.label:SetPoint("LEFT", 10, 0)
+    pick:SetWidth(10 + S.Measure(alt or "Pick an auction alt", 12) + 6 + 10 + 8)
+    pick.tip = "If you mail things to one character to sell, pick it here. Purrge then offers it beside your crafters."
+    pick:ClearAllPoints()
+    pick:SetPoint("TOPRIGHT")
+    pick:Show()
+    header.pickLabel:ClearAllPoints()
+    header.pickLabel:SetPoint("RIGHT", pick, "LEFT", -6, 0)
+    header.pickLabel:SetShown(alt ~= nil)
+    header.text:SetPoint("RIGHT", alt and header.pickLabel or pick, "LEFT", -10, 0)
+  else
+    header.pick:Hide()
+    header.pickLabel:Hide()
+    header.text:SetPoint("RIGHT", header.action, "LEFT", -10, 0)
+  end
+
   if not searching and filter == "VENDOR" and inBags > 0 then
     header.action:SetLabel(ns.merchantOpen and ("Sell the " .. math.min(inBags, 12) .. " in your bags") or "Talk to a vendor to sell")
     header.action:SetEnabled(ns.merchantOpen and not ns.bankOpen)
@@ -342,4 +379,115 @@ function tab.Draw(page, width)
     y = y + 8
   end
   return y + 8
+end
+
+---------------------------------------------------------------------------
+-- The auction alt list: every character that has logged in with Purrge, and none.
+---------------------------------------------------------------------------
+
+local altMenu, altCatcher
+local function altRow(i)
+  local r = altMenu.rows[i]
+  if r then return r end
+  r = CreateFrame("Button", nil, altMenu)
+  r:SetHeight(22)
+  r.hl = r:CreateTexture(nil, "BACKGROUND")
+  r.hl:SetAllPoints()
+  r.hl:SetColorTexture(C.hover[1], C.hover[2], C.hover[3], 1)
+  r.hl:Hide()
+  r.name = S.Text(r, 12)
+  r.name:SetWordWrap(false)
+  r.name:SetPoint("LEFT", 10, 0)
+  r.note = S.Text(r, 12, C.dim)
+  r.note:SetWordWrap(false)
+  r.note:SetPoint("RIGHT", -10, 0)
+  r:SetScript("OnEnter", function(self) self.hl:Show() end)
+  r:SetScript("OnLeave", function(self) self.hl:Hide() end)
+  r:SetScript("OnClick", function(self)
+    altMenu:Hide()
+    ns.SetAuctionAlt(self.value)
+  end)
+  altMenu.rows[i] = r
+  return r
+end
+
+function ns.OpenAltPicker(anchor)
+  if not altMenu then
+    altCatcher = CreateFrame("Button", nil, UIParent)
+    altCatcher:SetAllPoints(UIParent)
+    altCatcher:SetFrameStrata("DIALOG")
+    altCatcher:SetScript("OnClick", function() altMenu:Hide() end)
+    altMenu = CreateFrame("Frame", "PurrgeAltPicker", UIParent)
+    altMenu:SetFrameStrata("DIALOG")
+    altMenu:SetFrameLevel(altCatcher:GetFrameLevel() + 10)
+    altMenu:EnableMouse(true)
+    S.Box(altMenu, { 0.06, 0.07, 0.08, 0.98 }, C.line)
+    altMenu:SetScript("OnHide", function() altCatcher:Hide() end)
+    tinsert(UISpecialFrames, "PurrgeAltPicker")
+    altMenu.rows = {}
+    altMenu.sep = altMenu:CreateTexture(nil, "ARTWORK")
+    altMenu.sep:SetColorTexture(unpack(C.line))
+    altMenu.sep:SetHeight(1)
+    altMenu.hint = S.Text(altMenu, 12, C.dim)
+  end
+  if altMenu:IsShown() then altMenu:Hide() return end
+
+  local me, picked = ns.CharName(), ns.db.ui.auctionAlt
+  local names = {}
+  for name in pairs(ns.db.chars) do names[#names + 1] = name end
+  table.sort(names)
+  local items = {}
+  for _, name in ipairs(names) do
+    local lvl = ns.db.chars[name].level
+    items[#items + 1] = { value = name, text = name,
+      note = name == picked and "picked" or name == me and "you" or (lvl and tostring(lvl) or "") }
+  end
+
+  -- Width measured from the words, never narrower than the button it opens from.
+  local w = anchor:GetWidth()
+  for _, it in ipairs(items) do w = math.max(w, 10 + S.Measure(it.text, 12) + 16 + S.Measure(it.note, 12) + 10) end
+  w = math.max(w, 10 + S.Measure("No auction alt", 12) + 10)
+  local hintText = "A character shows here once it has logged in with Purrge."
+  w = math.max(w, 200)
+
+  local y = 4
+  for i, it in ipairs(items) do
+    local r = altRow(i)
+    r.value = it.value
+    r.name:SetText(it.text)
+    r.name:SetTextColor(unpack(it.value == picked and C.gold or C.text))
+    r.note:SetText(it.note)
+    r.note:SetTextColor(unpack(it.value == picked and C.gold or C.dim))
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 1, -y)
+    r:SetWidth(w - 2)
+    r:Show()
+    y = y + 22
+  end
+  altMenu.sep:ClearAllPoints()
+  altMenu.sep:SetPoint("TOPLEFT", 8, -(y + 4))
+  altMenu.sep:SetPoint("TOPRIGHT", -8, -(y + 4))
+  y = y + 9
+  local none = altRow(#items + 1)
+  none.value = nil
+  none.name:SetText("No auction alt")
+  none.name:SetTextColor(unpack(picked and C.dim or C.gold))
+  none.note:SetText("")
+  none:ClearAllPoints()
+  none:SetPoint("TOPLEFT", 1, -y)
+  none:SetWidth(w - 2)
+  none:Show()
+  y = y + 22
+  for i = #items + 2, #altMenu.rows do altMenu.rows[i]:Hide() end
+  altMenu.hint:ClearAllPoints()
+  altMenu.hint:SetPoint("TOPLEFT", 10, -(y + 6))
+  altMenu.hint:SetWidth(w - 20)
+  altMenu.hint:SetText(hintText)
+  y = y + 6 + altMenu.hint:GetStringHeight() + 8
+
+  altMenu:SetSize(w, y)
+  altMenu:ClearAllPoints()
+  altMenu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -4)
+  altCatcher:Show()
+  altMenu:Show()
 end

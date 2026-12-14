@@ -43,8 +43,13 @@ end
 local function sendTo(what, profs)
   local who = ns.WhoHas(unpack(profs))
   local profText = joinNames(profs):gsub(" or ", " or ")
+  local seller = ns.AuctionAlt and ns.AuctionAlt()
   if #who > 0 then
-    return "ALT", what .. ": mail it to " .. joinNames(who) .. " (" .. profText .. ")."
+    return "ALT", what .. ": mail it to " .. joinNames(who) .. " (" .. profText .. ")"
+      .. (seller and (", or to " .. seller .. " to sell on the auction house") or "") .. "."
+  end
+  if seller then
+    return "CALL", what .. " for " .. profText .. ". None of your characters with it has logged in with Purrge yet, so mail it to " .. seller .. " to sell, or hold it."
   end
   return "CALL", what .. " for " .. profText .. ". None of your other characters with it has logged in with this addon yet, so sell it or hold it."
 end
@@ -487,18 +492,24 @@ local function sellWhere(itemID, item, holding, why)
   local price, source = auctionPrice(itemID, item.link)
   if price then
     if worthListing(price, sell) then
-      local ah = source .. " is " .. money(price) .. ", against " .. money(sell) .. " from a vendor: put it on the auction house."
+      local seller = ns.AuctionAlt and ns.AuctionAlt()
+      local ah = source .. " is " .. money(price) .. ", against " .. money(sell) .. " from a vendor: put it on the auction house"
+        .. (seller and (", or mail it to " .. seller .. ", your auction alt") or "") .. "."
       local text, n = why:gsub("Vendor it for [^%.]- or put it on the auction house%.", ah)
       if n == 0 then text, n = why:gsub("Vendor it for [^%.]*%.", ah) end
       if n == 0 then
-        text = mentionsAH and (why .. " " .. source .. " is " .. money(price) .. ".") or (why .. " " .. ah)
+        text = mentionsAH and (why .. " " .. source .. " is " .. money(price) .. "."
+          .. (seller and (" Or mail it to " .. seller .. ", your auction alt.") or "")) or (why .. " " .. ah)
       end
       return "AUCTION", text, price
     end
     return forVendor(mentionsAH and (source .. " is only " .. money(price) .. ", not worth listing.") or nil)
   end
   -- No price to go on: trust the reason.
-  if mentionsAH and not why:find("Vendor it") then return "AUCTION", why end
+  if mentionsAH and not why:find("Vendor it") then
+    local seller = ns.AuctionAlt and ns.AuctionAlt()
+    return "AUCTION", why .. (seller and (" Or mail it to " .. seller .. ", your auction alt.") or "")
+  end
   return forVendor()
 end
 
