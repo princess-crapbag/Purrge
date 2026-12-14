@@ -325,6 +325,16 @@ function tab.Draw(page, width)
     header.text:SetPoint("RIGHT", header.action, "LEFT", -10, 0)
   end
 
+  header.action.textColor = nil
+  if not searching and filter == "DELETE" and inBags > 0 then
+    header.action:SetLabel("Delete these " .. inBags .. "…")
+    header.action.textColor = { 1.00, 0.55, 0.50, 1 }
+    header.action:SetEnabled(true)
+    header.action.tip = "Lists every item first. Nothing is deleted until you click Delete in that window."
+    header.action.run = function() ns.ConfirmDeleteGroup(group) end
+    header.action:Show()
+    header.action:Paint()
+  end
   if not searching and filter == "VENDOR" and inBags > 0 then
     header.action:SetLabel(ns.merchantOpen and ("Sell the " .. math.min(inBags, 12) .. " in your bags") or "Talk to a vendor to sell")
     header.action:SetEnabled(ns.merchantOpen and not ns.bankOpen)
@@ -513,6 +523,13 @@ local function altRow(i)
   r:SetScript("OnEnter", function(self) self.hl:Show() end)
   r:SetScript("OnLeave", function(self) self.hl:Hide() end)
   r:SetScript("OnClick", function(self)
+    if self.typing then
+      self:Hide()
+      altMenu.input.edit:SetText("")
+      altMenu.input:Show()
+      altMenu.input.edit:SetFocus()
+      return
+    end
     altMenu:Hide()
     ns.SetAuctionAlt(self.value)
   end)
@@ -551,18 +568,23 @@ function ns.OpenAltPicker(anchor)
     items[#items + 1] = { value = name, text = name,
       note = name == picked and "picked" or name == me and "you" or (lvl and tostring(lvl) or "") }
   end
+  -- A name you typed (a character on another WoW account) shows while it's picked.
+  if picked and not ns.db.chars[picked] then
+    items[#items + 1] = { value = picked, text = picked, note = "picked" }
+  end
 
   -- Width measured from the words, never narrower than the button it opens from.
   local w = anchor:GetWidth()
   for _, it in ipairs(items) do w = math.max(w, 10 + S.Measure(it.text, 12) + 16 + S.Measure(it.note, 12) + 10) end
   w = math.max(w, 10 + S.Measure("No auction alt", 12) + 10)
-  local hintText = "A character shows here once it has logged in with Purrge."
+  w = math.max(w, 10 + S.Measure("Type a name…", 12) + 16 + S.Measure("other account", 12) + 10)
+  local hintText = "Characters on this WoW account show here once they've logged in with Purrge. For one on another account, type its name."
   w = math.max(w, 200)
 
   local y = 4
   for i, it in ipairs(items) do
     local r = altRow(i)
-    r.value = it.value
+    r.value, r.typing = it.value, nil
     r.name:SetText(it.text)
     r.name:SetTextColor(unpack(it.value == picked and C.gold or C.text))
     r.note:SetText(it.note)
@@ -578,7 +600,7 @@ function ns.OpenAltPicker(anchor)
   altMenu.sep:SetPoint("TOPRIGHT", -8, -(y + 4))
   y = y + 9
   local none = altRow(#items + 1)
-  none.value = nil
+  none.value, none.typing = nil, nil
   none.name:SetText("No auction alt")
   none.name:SetTextColor(unpack(picked and C.dim or C.gold))
   none.note:SetText("")
@@ -587,7 +609,47 @@ function ns.OpenAltPicker(anchor)
   none:SetWidth(w - 2)
   none:Show()
   y = y + 22
-  for i = #items + 2, #altMenu.rows do altMenu.rows[i]:Hide() end
+  -- Type a name: for a character on another WoW account, which Purrge can't see.
+  local typeRow = altRow(#items + 2)
+  typeRow.value = nil
+  typeRow.typing = true
+  typeRow.name:SetText("Type a name…")
+  typeRow.name:SetTextColor(unpack(C.text))
+  typeRow.note:SetText("other account")
+  typeRow:ClearAllPoints()
+  typeRow:SetPoint("TOPLEFT", 1, -y)
+  typeRow:SetWidth(w - 2)
+  typeRow:Show()
+  if not altMenu.input then
+    local box = CreateFrame("Frame", nil, altMenu)
+    box:SetHeight(22)
+    S.Box(box, C.panel, C.gold)
+    local edit = CreateFrame("EditBox", nil, box)
+    edit:SetPoint("TOPLEFT", 8, -2)
+    edit:SetPoint("BOTTOMRIGHT", -8, 2)
+    edit:SetFont(S.Font(), 12, "")
+    edit:SetTextColor(unpack(C.text))
+    edit:SetAutoFocus(false)
+    edit:SetMaxLetters(12) -- the longest character name the game allows
+    edit:SetScript("OnEnterPressed", function(self)
+      local name = (self:GetText() or ""):gsub("%s", "")
+      self:ClearFocus()
+      altMenu:Hide()
+      if name ~= "" then
+        ns.SetAuctionAlt(name:sub(1, 1):upper() .. name:sub(2):lower())
+      end
+    end)
+    edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() altMenu:Hide() end)
+    box.edit = edit
+    box:Hide()
+    altMenu.input = box
+  end
+  altMenu.input:ClearAllPoints()
+  altMenu.input:SetPoint("TOPLEFT", 4, -y)
+  altMenu.input:SetWidth(w - 8)
+  altMenu.input:Hide()
+  y = y + 22
+  for i = #items + 3, #altMenu.rows do altMenu.rows[i]:Hide() end
   altMenu.hint:ClearAllPoints()
   altMenu.hint:SetPoint("TOPLEFT", 10, -(y + 6))
   altMenu.hint:SetWidth(w - 20)

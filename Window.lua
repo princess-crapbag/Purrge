@@ -24,6 +24,16 @@ local function besideBags(f)
   return true
 end
 
+-- "today at 4:12 PM", "yesterday at 9:03 AM", or "Dec 9 at 2:30 PM".
+function ns.ExactTime(t)
+  if not t then return "not yet" end
+  local clock = date("%I:%M %p", t):gsub("^0", "")
+  local day = date("%Y%m%d", t)
+  if day == date("%Y%m%d") then return "today at " .. clock end
+  if day == date("%Y%m%d", time() - 86400) then return "yesterday at " .. clock end
+  return date("%b ", t) .. tonumber(date("%d", t)) .. " at " .. clock
+end
+
 local function ago(t)
   if not t then return "not seen yet" end
   local s = time() - t
@@ -77,13 +87,9 @@ local function build()
 
   f.close = S.Button(bar, "Close", function() f:Hide() end)
   f.close:SetPoint("RIGHT", -PAD + 1, 0)
-  f.scan = S.Button(bar, "Scan", function() ns.ScanNow() end)
-  f.scan:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
-  f.scan.tip = "Read your bags again now. Your bank is read whenever it's open."
-
   -- One button for where you're standing: sell at a vendor, bank at the bank.
   f.here = S.Button(bar, "", function(self) if self.run then self.run() end end, 12)
-  f.here:SetPoint("RIGHT", f.scan, "LEFT", -6, 0)
+  f.here:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   f.here:Hide()
 
   f.title = S.Text(bar, 14)
@@ -93,7 +99,20 @@ local function build()
   f.sub = S.Text(bar, 12, C.dim)
   f.sub:SetWordWrap(false)
   f.sub:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
-  f.sub:SetPoint("RIGHT", f.scan, "LEFT", -10, 0)
+  f.sub:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
+  -- Hover the status line for the exact times your bags and bank were read.
+  f.subHit = CreateFrame("Frame", nil, bar)
+  f.subHit:SetAllPoints(f.sub)
+  f.subHit:EnableMouse(true)
+  f.subHit:SetScript("OnEnter", function(self)
+    local me = ns.Me()
+    if not me then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    GameTooltip:AddLine("Bags read: " .. ns.ExactTime(me.bagTime), 1, 1, 1)
+    GameTooltip:AddLine("Bank read: " .. (ns.bankOpen and "open now" or ns.ExactTime(me.bankTime)), 1, 1, 1)
+    GameTooltip:Show()
+  end)
+  f.subHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
   -- Tabs
   f.tabButtons = {}
@@ -280,7 +299,7 @@ local function build()
       end
     end
     b:SetShown(b.run ~= nil)
-    self.sub:SetPoint("RIGHT", b.run and b or self.scan, "LEFT", -10, 0)
+    self.sub:SetPoint("RIGHT", b.run and b or self.close, "LEFT", -10, 0)
   end
 
   function f:Redraw()
@@ -291,12 +310,16 @@ local function build()
     -- then the bank, rather than ever being cut off.
     local free, total = ns.BagSpace()
     local frees = ns.SlotsCleanupFrees and ns.SlotsCleanupFrees() or 0
-    local name, slots = ns.CharName(), free .. " of " .. total .. " bag slots free"
+    local slots = free .. " of " .. total .. " bag slots free"
+    -- Your name in your class color; the color codes don't change its measured width.
+    local name = ns.CharName()
+    local cc = me.class and (RAID_CLASS_COLORS and RAID_CLASS_COLORS[me.class])
+    if cc then name = string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, name) end
     local after = frees > 0 and (", " .. (free + frees) .. " after cleanup") or ""
     local bank = " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime))
     local room = self:GetWidth() - PAD - S.Measure(ns.title, 14) - 10 - 10
       - (self.here:IsShown() and (self.here:GetWidth() + 6) or 0)
-      - self.scan:GetWidth() - 6 - self.close:GetWidth() - PAD
+      - self.close:GetWidth() - PAD
     local text
     for _, t in ipairs({
       name .. " · " .. slots .. after .. bank,
