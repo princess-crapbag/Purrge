@@ -26,7 +26,8 @@ end
 local function build()
   local f = CreateFrame("Frame", "PurrgeFrame", UIParent)
   f:SetSize(W, H)
-  f:SetFrameStrata("HIGH")
+  -- The bags' layer: whichever of Purrge and the bags you clicked last is in front.
+  f:SetFrameStrata("MEDIUM")
   f:SetClampedToScreen(true)
   f:SetMovable(true)
   f:EnableMouse(true)

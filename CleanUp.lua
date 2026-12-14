@@ -88,8 +88,7 @@ local function row(page, i)
   r.wowhead.tip = "Shows this item's Wowhead link, ready to copy into your browser."
   r.where = S.Text(r, 12, C.dim)
   r.where:SetWordWrap(false)
-  r.name = S.Text(r, 13)
-  r.name:SetWordWrap(false)
+  r.name = S.Text(r, 13) -- wraps to a second line when it doesn't fit; never cut off
   r.why = S.Text(r, 12, C.dim)
   rows[i] = r
   return r
@@ -243,9 +242,13 @@ function tab.Draw(page, width)
     r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", 38, -12)
-    r.name:SetPoint("RIGHT", r.where, "LEFT", -10, 0)
+    -- Measured, not anchored: the name gets what the buttons and "bags"/"bank" leave.
+    local right = r.keep:GetWidth() + 4 + r.wowhead:GetWidth() + 4 + r.mark.fixedWidth
+      + (canDelete and (r.delete:GetWidth() + 4) or 0) + 10 + S.Measure(where(e.holding), 12) + 10
+    r.name:SetWidth(width - 38 - right)
+    local nameH = math.max(15, r.name:GetStringHeight())
     r.why:ClearAllPoints()
-    r.why:SetPoint("TOPLEFT", 38, -34)
+    r.why:SetPoint("TOPLEFT", 38, -(12 + nameH + 7))
     r.why:SetWidth(width - 38)
     local why = e.v.why or ""
     if searching and e.how == "quest" and e.matchQuest then
@@ -254,7 +257,7 @@ function tab.Draw(page, width)
       why = "|cfff0c14bMatches quest:|r " .. e.matchQuest.name .. " (" .. where .. ") · " .. why
     end
     r.why:SetText(ns.Hi(why))
-    local h = 34 + r.why:GetStringHeight() + 8
+    local h = 12 + nameH + 7 + r.why:GetStringHeight() + 8
     r:SetHeight(h)
     r:Show()
     y = y + h
