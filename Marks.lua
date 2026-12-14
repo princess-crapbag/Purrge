@@ -10,7 +10,7 @@ local RED = { 1.00, 0.30, 0.26 }
 local BLUE = { 0.56, 0.72, 0.92 }
 local GREEN = { 0.30, 0.80, 0.42 }
 
--- The kinds of mark, in the order the Marks tab lists them.
+-- The kinds of mark, in the order the Settings tab lists them.
 ns.MARKS = {
   { key = "accept",  label = "Right-click to accept its quest", on = true,
     tex = "Interface\\GossipFrame\\AvailableQuestIcon", large = true },

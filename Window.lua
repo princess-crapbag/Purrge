@@ -7,7 +7,8 @@ local C = S.colors
 ns.tabs = {}
 function ns.AddTab(tab) table.insert(ns.tabs, tab) end
 
-local W, H = 660, 560 -- the default size, and the smallest it can be dragged to
+local W, H = 660, 568 -- the default size, and the smallest it can be dragged to
+local TABS_Y = 58     -- the tab row's top: 18 px under the 40 px title bar, so it's not easy to hover the bar by mistake
 local MAX_W, MAX_H = 1200, 1100
 local PAD = 12
 local BAR_W, BAR_GAP = 4, 8 -- the flat scroll bar, and the room left of it
@@ -50,6 +51,9 @@ end
 local function build()
   local f = CreateFrame("Frame", "PurrgeFrame", UIParent)
   local size = ns.db.ui.size
+  -- Once: a size saved before the tabs moved down 8 px grows by 8, so the list keeps its height.
+  if size and not ns.db.ui.tabsGap18 then size[2] = size[2] + 8 end
+  ns.db.ui.tabsGap18 = true
   f:SetSize(size and size[1] or W, size and size[2] or H)
   -- The bags' layer: whichever of Purrge and the bags you clicked last is in front.
   f:SetFrameStrata("MEDIUM")
@@ -178,28 +182,40 @@ local function build()
     strips[st] = true
   end
 
-  -- At rest, and hovered (the Stronger look Aimee picked): edge, bar, line, text, glow.
+  -- At rest, and hovered at each strength you can pick in Settings (Strong is the default):
+  -- edge, bar, line, text, glow, and how thick the edge and line get.
   local REST = { fill = { 0.137, 0.165, 0.188 }, edge = { 0.227, 0.267, 0.302 }, bar = { 0.114, 0.137, 0.157 },
     line = { 0.227, 0.267, 0.302 }, title = C.text, sub = C.dim, dots = C.dim }
-  local HOVER = { fill = { 0.184, 0.369, 0.353 }, edge = { 0.624, 0.941, 0.886 }, bar = { 0.169, 0.306, 0.290 },
-    line = { 0.624, 0.941, 0.886 }, title = { 1, 1, 1 }, sub = { 0.812, 0.914, 0.894 }, dots = { 0.788, 1, 0.961 } }
+  local STRENGTH = {
+    soft = { fill = { 0.133, 0.224, 0.227 }, edge = { 0.498, 0.839, 0.761 }, bar = { 0.122, 0.192, 0.196 },
+      line = { 0.498, 0.839, 0.761 }, title = C.text, sub = C.dim, dots = { 0.498, 0.839, 0.761 },
+      edgeW = 1, lineW = 1, glowIn = 0, glowOut = 0 },
+    medium = { fill = { 0.157, 0.290, 0.278 }, edge = { 0.561, 0.890, 0.827 }, bar = { 0.141, 0.243, 0.235 },
+      line = { 0.561, 0.890, 0.827 }, title = { 0.965, 0.953, 0.918 }, sub = { 0.725, 0.827, 0.808 }, dots = { 0.659, 0.941, 0.886 },
+      edgeW = 2, lineW = 1, glowIn = 0.10, glowOut = 0.12 },
+    strong = { fill = { 0.184, 0.369, 0.353 }, edge = { 0.624, 0.941, 0.886 }, bar = { 0.169, 0.306, 0.290 },
+      line = { 0.624, 0.941, 0.886 }, title = { 1, 1, 1 }, sub = { 0.812, 0.914, 0.894 }, dots = { 0.788, 1, 0.961 },
+      edgeW = 2, lineW = 2, glowIn = 0.28, glowOut = 0.16 },
+  }
+  local function hoverLook() return STRENGTH[ns.db.ui.highlight or "strong"] or STRENGTH.strong end
   local TEAL = { 0.498, 0.820, 0.761 }
   local function mix(a, b, t) return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t end
   local level, target = -1, 0
   local function paintEdge(t)
+    local HOVER = hoverLook()
     ringFill:SetVertexColor(mix(REST.fill, HOVER.fill, t))
     ringEdge:SetVertexColor(mix(REST.edge, HOVER.edge, t))
-    -- A 2 px edge when lit: the fill steps in one more pixel.
-    local inset = t > 0.5 and RING - 2 or RING - 1
+    -- A thicker edge when lit: the fill steps in.
+    local inset = t > 0.5 and RING - HOVER.edgeW or RING - 1
     ringFill:ClearAllPoints()
     ringFill:SetPoint("TOPLEFT", -inset, inset)
     ringFill:SetPoint("BOTTOMRIGHT", inset, -inset)
-    glowInner:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], 0.28 * t)
-    glowOuter:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], 0.16 * t)
+    glowInner:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], HOVER.glowIn * t)
+    glowOuter:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], HOVER.glowOut * t)
     local br, bg, bb = mix(REST.bar, HOVER.bar, t)
     S.Box(bar, { br, bg, bb, 1 }, { br, bg, bb, 1 })
     f.barLine:SetColorTexture(mix(REST.line, HOVER.line, t))
-    f.barLine:SetHeight(t > 0.5 and 2 or 1)
+    f.barLine:SetHeight(t > 0.5 and HOVER.lineW or 1)
     f.title:SetTextColor(mix(REST.title, HOVER.title, t))
     f.sub:SetTextColor(mix(REST.sub, HOVER.sub, t))
     for _, d in ipairs(f.dots) do d:SetVertexColor(mix(REST.dots, HOVER.dots, t)) end
@@ -221,12 +237,19 @@ local function build()
     target, level, grabbing = 0, 0, false
     paintEdge(0)
   end)
+  -- Settings shows a strength by lighting the edge for a moment, without moving the cursor.
+  local previewUntil = 0
+  function f:PreviewHighlight()
+    previewUntil = GetTime() + 1.2
+    level = 0
+  end
   watcher:SetScript("OnUpdate", function(_, elapsed)
-    local want = (grabbing or overDrag()) and 1 or 0
+    local previewing = GetTime() < previewUntil
+    local want = (grabbing or overDrag() or previewing) and 1 or 0
     if want ~= target then
       target = want
       -- The game's four-way move cursor while you can drag.
-      if want == 1 then pcall(SetCursor, "Interface\\CURSOR\\UI-Cursor-Move") else pcall(ResetCursor) end
+      if want == 1 and not previewing then pcall(SetCursor, "Interface\\CURSOR\\UI-Cursor-Move") elseif want == 0 then pcall(ResetCursor) end
     end
     if level ~= target then
       local step = elapsed / 0.1 -- a tenth of a second to fade
@@ -246,7 +269,7 @@ local function build()
   local x = PAD
   for i, tab in ipairs(ns.tabs) do
     local b = S.Button(f, tab.label, function() f:SelectTab(i) end)
-    b:SetPoint("TOPLEFT", PAD + (x - PAD), -50)
+    b:SetPoint("TOPLEFT", PAD + (x - PAD), -TABS_Y)
     x = x + b:GetWidth() + 4
     f.tabButtons[i] = b
   end
@@ -261,7 +284,7 @@ local function build()
   -- Wide enough for its hint, measured, and never into the tabs.
   local want = 26 + S.Measure("Search items and quests", 12) + 24 + 8
   box:SetWidth(math.min(math.max(want, 200), W - PAD - x - 12))
-  box:SetPoint("TOPRIGHT", -PAD, -50)
+  box:SetPoint("TOPRIGHT", -PAD, -TABS_Y)
   S.Box(box, C.panel, C.line)
   box.glass = box:CreateTexture(nil, "OVERLAY")
   box.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
@@ -311,7 +334,7 @@ local function build()
   -- The page: a scroll frame whose child each tab draws into, with a thin flat bar
   -- at the right that shows only when the page is longer than the window.
   local scroll = CreateFrame("ScrollFrame", nil, f)
-  scroll:SetPoint("TOPLEFT", PAD, -86)
+  scroll:SetPoint("TOPLEFT", PAD, -(TABS_Y + 36))
   scroll:SetPoint("BOTTOMRIGHT", -PAD - BAR_W - BAR_GAP, PAD)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(f:GetWidth() - 2 * PAD - BAR_W - BAR_GAP, 10)
@@ -320,7 +343,7 @@ local function build()
   f.pages = {}
 
   local track = CreateFrame("Frame", nil, f)
-  track:SetPoint("TOPRIGHT", -PAD, -86)
+  track:SetPoint("TOPRIGHT", -PAD, -(TABS_Y + 36))
   track:SetPoint("BOTTOMRIGHT", -PAD, PAD + 14) -- clear of the resize corner
   track:SetWidth(BAR_W)
   S.Box(track, C.panel, C.panel)

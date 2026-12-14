@@ -1,15 +1,15 @@
--- Marks tab: switch each kind of bag mark on or off, and bring back marks hidden on
--- single items.
+-- Settings tab: bag marks (switch each kind on or off, bring back marks changed on single
+-- items), the Wowhead link key, and how the window looks when you can drag it.
 
 local _, ns = ...
 local S = ns.Style
 local C = S.colors
 
-local tab = { label = "Marks" }
+local tab = { label = "Settings" }
 ns.AddTab(tab)
 
 local rows, hiddenRows = {}, {}
-local intro, warn, hiddenHead, hiddenNone
+local intro, warn, hiddenHead, hiddenNone, marksHead
 
 local ROW_H, ICON = 30, 18
 
@@ -80,12 +80,17 @@ end
 function tab.Draw(page, width)
   local y = 0
   if not intro then
+    marksHead = S.Text(page, 14)
+    marksHead:SetText("Bag marks")
     intro = S.Text(page, 12, C.dim)
     warn = S.Text(page, 12, { 1.00, 0.62, 0.18, 1 })
     hiddenHead = S.Text(page, 13)
     hiddenNone = S.Text(page, 12, C.dim)
   end
 
+  marksHead:ClearAllPoints()
+  marksHead:SetPoint("TOPLEFT", 0, -y)
+  y = y + marksHead:GetStringHeight() + 6
   intro:ClearAllPoints()
   intro:SetPoint("TOPLEFT", 0, -y)
   intro:SetWidth(width)
@@ -222,5 +227,66 @@ function tab.Draw(page, width)
   wh.reset:SetPoint("LEFT", wh.key, "RIGHT", 6, 0)
   wh:SetHeight(ky + wh.key:GetHeight())
   wh:Show()
-  return y + ky + wh.key:GetHeight() + 12
+  y = y + ky + wh.key:GetHeight() + 20
+
+  -- Window: how strongly the edge and title bar light up when you can drag the window.
+  local win = page.windowSection
+  if not win then
+    win = CreateFrame("Frame", nil, page)
+    win.head = S.Text(win, 14)
+    win.head:SetPoint("TOPLEFT")
+    win.head:SetText("Window")
+    win.line = win:CreateTexture(nil, "ARTWORK")
+    win.line:SetColorTexture(unpack(C.line))
+    win.line:SetHeight(1)
+    win.label = S.Text(win, 13)
+    win.hint = S.Text(win, 12, C.dim)
+    win.choices = {}
+    for i, def in ipairs({ { "soft", "Soft" }, { "medium", "Medium" }, { "strong", "Strong" } }) do
+      local b = S.Button(win, def[2], function(self)
+        ns.db.ui.highlight = self.value
+        ns.Refresh()
+        if ns.window and ns.window.PreviewHighlight then ns.window:PreviewHighlight() end
+      end, 12)
+      b.value = def[1]
+      b.outlineOn = true
+      win.choices[i] = b
+    end
+    page.windowSection = win
+  end
+  win:ClearAllPoints()
+  win:SetPoint("TOPLEFT", 0, -y)
+  win:SetWidth(width)
+  local wy = win.head:GetStringHeight() + 6
+  win.line:ClearAllPoints()
+  win.line:SetPoint("TOPLEFT", 0, -wy)
+  win.line:SetPoint("TOPRIGHT", 0, -wy)
+  wy = wy + 7
+  -- The three choices sit at the right; the words get what's left, measured.
+  local pick = ns.db.ui.highlight or "strong"
+  local segW = 0
+  for i, b in ipairs(win.choices) do
+    b:SetOn(b.value == pick, C.teal)
+    segW = segW + b:GetWidth() + (i > 1 and 4 or 0)
+  end
+  local x = width
+  for i = #win.choices, 1, -1 do
+    local b = win.choices[i]
+    b:ClearAllPoints()
+    b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -(width - x), -wy)
+    x = x - b:GetWidth() - 4
+  end
+  local textW = width - segW - 12
+  win.label:ClearAllPoints()
+  win.label:SetPoint("TOPLEFT", 0, -wy)
+  win.label:SetWidth(textW)
+  win.label:SetText("Highlight when you can drag the window")
+  win.hint:ClearAllPoints()
+  win.hint:SetPoint("TOPLEFT", 0, -(wy + win.label:GetStringHeight() + 2))
+  win.hint:SetWidth(textW)
+  win.hint:SetText("Hover the title bar or the window's edge to see it.")
+  local rowH = math.max(win.choices[1]:GetHeight(), win.label:GetStringHeight() + 2 + win.hint:GetStringHeight())
+  win:SetHeight(wy + rowH)
+  win:Show()
+  return y + wy + rowH + 12
 end
