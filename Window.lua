@@ -415,14 +415,96 @@ function ns.KeepDialog(itemID, name)
     edit:SetMaxLetters(200)
     edit:SetScript("OnEscapePressed", function() dialog:Hide() end)
     dialog.edit = edit
+    dialog.box = box
+    -- Tags: click to add or remove. A tagged item is a kept item, so they save with the keep.
+    dialog.tagsLabel = S.Text(dialog, 12, C.dim)
+    dialog.tagsLabel:SetText("Tags (optional)")
+    dialog.tagButtons = {}
+    dialog.newTag = S.Button(dialog, "New tag…", function()
+      dialog.newTag:Hide()
+      dialog.adding = true
+      dialog:Layout()
+      dialog.newEdit:SetText("")
+      dialog.newEdit:SetFocus()
+    end, 12)
+    dialog.newTag.dashed = true
+    dialog.newTag:Paint()
+    local nb = CreateFrame("Frame", nil, dialog)
+    nb:SetSize(130, 25)
+    S.Box(nb, C.panel, C.gold)
+    local ne = CreateFrame("EditBox", nil, nb)
+    ne:SetPoint("TOPLEFT", 8, -2)
+    ne:SetPoint("BOTTOMRIGHT", -8, 2)
+    ne:SetFont(ns.Style.Font(), 12, "")
+    ne:SetTextColor(unpack(C.text))
+    ne:SetAutoFocus(false)
+    ne:SetMaxLetters(20)
+    local function finish(add)
+      local t = (ne:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+      if add and t ~= "" then
+        t = t:sub(1, 1):upper() .. t:sub(2)
+        dialog.sel[t] = true
+        local known = false
+        for _, x in ipairs(dialog.choices) do if x == t then known = true end end
+        if not known then table.insert(dialog.choices, t) end
+      end
+      dialog.adding = false
+      ne:ClearFocus()
+      dialog:Layout()
+    end
+    ne:SetScript("OnEnterPressed", function() finish(true) end)
+    ne:SetScript("OnEscapePressed", function() finish(false) end)
+    ne:SetScript("OnEditFocusLost", function() if dialog.adding then finish(true) end end)
+    nb:Hide()
+    dialog.newBox, dialog.newEdit = nb, ne
+    local function chosen()
+      local list = {}
+      for _, t in ipairs(dialog.choices) do if dialog.sel[t] then list[#list + 1] = t end end
+      return list
+    end
     dialog.one = S.Button(dialog, "Keep on this character", function()
-      ns.SetKeep(dialog.itemID, dialog.name, false, dialog.edit:GetText())
+      ns.SetKeep(dialog.itemID, dialog.name, false, dialog.edit:GetText(), chosen())
       dialog:Hide()
     end)
     dialog.all = S.Button(dialog, "Keep on all characters", function()
-      ns.SetKeep(dialog.itemID, dialog.name, true, dialog.edit:GetText())
+      ns.SetKeep(dialog.itemID, dialog.name, true, dialog.edit:GetText(), chosen())
       dialog:Hide()
     end)
+    -- Places the tag buttons and sizes the dialog to fit them, measured.
+    function dialog:Layout()
+      local inner = self:GetWidth() - 28
+      local y = 14 + self.title:GetStringHeight() + 6 + self.hint:GetStringHeight() + 6 + 28 + 14
+      self.tagsLabel:ClearAllPoints()
+      self.tagsLabel:SetPoint("TOPLEFT", 14, -y)
+      y = y + self.tagsLabel:GetStringHeight() + 6
+      local flow = {}
+      for i, t in ipairs(self.choices) do
+        local b = self.tagButtons[i]
+        if not b then
+          b = S.Button(self, "", function(btn)
+            self.sel[btn.tag] = not self.sel[btn.tag] or nil
+            self:Layout()
+          end, 12)
+          b.outlineOn = true
+          self.tagButtons[i] = b
+        end
+        local c = ns.TAG_COLOR[t] or ns.TAG_MINE
+        b.tag = t
+        b:SetLabel(t)
+        b:SetOn(self.sel[t] == true, { c[1], c[2], c[3], 1 })
+        flow[#flow + 1] = b
+      end
+      for i = #self.choices + 1, #self.tagButtons do self.tagButtons[i]:Hide() end
+      if self.adding then
+        self.newTag:Hide()
+        flow[#flow + 1] = self.newBox
+      else
+        self.newBox:Hide()
+        flow[#flow + 1] = self.newTag
+      end
+      local h = S.Flow(flow, self, 14 + inner, 14, y, 4)
+      self:SetHeight(y + h + 16 + self.one:GetHeight() + 14)
+    end
     dialog.stop = S.Button(dialog, "Stop keeping", function()
       ns.ClearKeep(dialog.itemID)
       dialog:Hide()
@@ -437,6 +519,12 @@ function ns.KeepDialog(itemID, name)
   local mark = ns.KeepMark(itemID)
   dialog.title:SetText((mark and "Kept: " or "Keep ") .. name)
   dialog.edit:SetText(mark and mark.note or "")
+  dialog.choices = {}
+  for _, t in ipairs(ns.TAG_ORDER) do dialog.choices[#dialog.choices + 1] = t end
+  for _, t in ipairs(ns.MyTags()) do dialog.choices[#dialog.choices + 1] = t end
+  dialog.sel = {}
+  for _, t in ipairs((mark and mark.tags) or {}) do dialog.sel[t] = true end
+  dialog.adding = false
   dialog.one:SetLabel("Keep on " .. ns.CharName())
   -- Stop keeping replaces the two keep buttons when it's already kept; Save happens through them otherwise.
   dialog.stop:SetShown(mark ~= nil)
@@ -452,6 +540,7 @@ function ns.KeepDialog(itemID, name)
   local need = 28 + dialog.one:GetWidth() + 6 + dialog.all:GetWidth() + 12 + dialog.cancel:GetWidth()
   if mark then need = need + dialog.stop:GetWidth() + 6 end
   dialog:SetWidth(math.max(380, need))
+  dialog:Layout()
   dialog:Show()
   dialog.edit:SetFocus()
 end

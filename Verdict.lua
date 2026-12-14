@@ -543,6 +543,8 @@ function ns.Verdict(itemID, holding)
     v.mark = mark
   elseif qKey == "KEEP" and (live == "log" or live == "chain" or live == "book") then
     v.key, v.why = qKey, qWhy
+  elseif ns.Secrets[itemID] then
+    v.key, v.why = ns.SecretVerdict(itemID)
   elseif MORROW_FARM[itemID] and (itemID == POUCH or ns.Holdings()[POUCH]) then
     v.key, v.why = "KEEP", MORROW_FARM[itemID]
   elseif ns.Notes[itemID] then
@@ -574,6 +576,8 @@ function ns.Verdict(itemID, holding)
     end
   end
   if v.key == "SELL" then v.key, v.why, v.ahPrice = sellWhere(itemID, item, holding, v.why) end
+  v.tool = TOOLS[itemID] ~= nil
+  v.tags = ns.TagsFor(itemID, v)
   cache[itemID] = v
   return v
 end

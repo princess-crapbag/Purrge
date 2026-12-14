@@ -251,12 +251,13 @@ function ns.KeepMark(itemID, charName)
   return ns.db.keeps[charName .. "-" .. itemID] or ns.db.keeps["all-" .. itemID]
 end
 
-function ns.SetKeep(itemID, name, allChars, note)
+function ns.SetKeep(itemID, name, allChars, note, tags)
   local key = (allChars and "all" or ns.CharName()) .. "-" .. itemID
   -- A mark is one or the other, never both.
   ns.db.keeps["all-" .. itemID] = nil
   ns.db.keeps[ns.CharName() .. "-" .. itemID] = nil
-  ns.db.keeps[key] = { item = itemID, name = name, char = (not allChars) and ns.CharName() or nil, note = note ~= "" and note or nil, at = time() }
+  ns.db.keeps[key] = { item = itemID, name = name, char = (not allChars) and ns.CharName() or nil, note = note ~= "" and note or nil,
+    tags = (tags and #tags > 0) and tags or nil, at = time() }
   ns.Refresh()
 end
 

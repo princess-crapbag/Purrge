@@ -125,6 +125,38 @@ local function row(page, i)
   return r
 end
 
+-- A tag label: a small outlined box, in the tag's color.
+local TAG_SIZE, TAG_H, TAG_PAD = 11, 17, 6
+local function tagColor(t) return ns.TAG_COLOR[t] or ns.TAG_MINE end
+local function tagWidth(t) return S.Measure(t, TAG_SIZE) + 2 * TAG_PAD end
+local function tagBox(r, i)
+  r.tagBoxes = r.tagBoxes or {}
+  local b = r.tagBoxes[i]
+  if b then return b end
+  b = CreateFrame("Frame", nil, r)
+  b:SetHeight(TAG_H)
+  b.text = S.Text(b, TAG_SIZE)
+  b.text:SetWordWrap(false)
+  b.text:SetPoint("CENTER", 0, 0)
+  r.tagBoxes[i] = b
+  return b
+end
+
+-- The tag filter chips under a Keep group's title.
+local tagChips, tagFilter, tagGroup = {}, nil, nil
+local function tagChip(page, i)
+  local b = tagChips[i]
+  if not b then
+    b = S.Button(page, "", function(self)
+      tagFilter = self.tag
+      ns.window:Redraw()
+    end, 12)
+    b.outlineOn = true
+    tagChips[i] = b
+  end
+  return b
+end
+
 local searchFilter -- while searching, a verdict chip narrows the results; nil = all
 
 function tab.Draw(page, width)
@@ -306,6 +338,56 @@ function tab.Draw(page, width)
     y = y + 30
   end
 
+  -- Tag filter, in the Keep groups: All, then only the tags something here has.
+  if filter ~= tagGroup or searching then tagFilter, tagGroup = nil, filter end
+  local usedChips = 0
+  if not searching and BROWSE[filter] then
+    local n, order = {}, {}
+    for _, e in ipairs(group) do
+      for _, t in ipairs(e.v.tags or {}) do
+        if not n[t] then n[t] = 0 order[#order + 1] = t end
+        n[t] = n[t] + 1
+      end
+    end
+    if #order > 0 then
+      local rank = {}
+      for i, t in ipairs(ns.TAG_ORDER) do rank[t] = i end
+      table.sort(order, function(a, b)
+        local ra, rb = rank[a] or 100, rank[b] or 100
+        if ra ~= rb then return ra < rb end
+        return a < b
+      end)
+      if tagFilter and not n[tagFilter] then tagFilter = nil end
+      local shownTags = {}
+      usedChips = 1
+      local all = tagChip(page, 1)
+      all.tag = nil
+      all:SetLabel("All " .. #group)
+      all:SetOn(tagFilter == nil, C.teal)
+      shownTags[1] = all
+      for _, t in ipairs(order) do
+        usedChips = usedChips + 1
+        local b = tagChip(page, usedChips)
+        local c = tagColor(t)
+        b.tag = t
+        b:SetLabel(t .. " " .. n[t])
+        b:SetOn(tagFilter == t, { c[1], c[2], c[3], 1 })
+        shownTags[#shownTags + 1] = b
+      end
+      y = y + S.Flow(shownTags, page, width, 0, y, 4) + 10
+      if tagFilter then
+        local only = {}
+        for _, e in ipairs(group) do
+          for _, t in ipairs(e.v.tags or {}) do
+            if t == tagFilter then only[#only + 1] = e break end
+          end
+        end
+        group = only
+      end
+    end
+  end
+  for i = usedChips + 1, #tagChips do tagChips[i]:Hide() end
+
   -- Rows
   local used = 0
   for _, e in ipairs(group) do
@@ -356,8 +438,35 @@ function tab.Draw(page, width)
     -- Measured, not anchored: the name gets what the buttons and "bags"/"bank" leave.
     local right = r.keep:GetWidth() + 4 + r.wowhead:GetWidth() + 4 + r.mark.fixedWidth
       + (canDelete and (r.delete:GetWidth() + 4) or 0) + 10 + S.Measure(where(e.holding), 12) + 10
-    r.name:SetWidth(width - 38 - right)
+    local avail = width - 38 - right
+    r.name:SetWidth(avail)
     local nameH = math.max(15, r.name:GetStringHeight())
+    -- Tags follow the name when both fit on its line; otherwise they get a line of their own.
+    local tags = e.v.tags or {}
+    local tagsW = 0
+    for _, t in ipairs(tags) do tagsW = tagsW + 6 + tagWidth(t) end
+    local plainW = S.Measure(item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""), 13)
+    local inline = plainW + tagsW <= avail
+    local tx, ty = inline and (38 + plainW + 6) or 38, inline and -11 or -(12 + nameH + 4)
+    local tagH = (#tags > 0 and not inline) and (TAG_H + 4) or 0
+    for i, t in ipairs(tags) do
+      local b = tagBox(r, i)
+      local w = tagWidth(t)
+      if not inline and tx > 38 and tx + w > width then
+        tx, ty, tagH = 38, ty - (TAG_H + 4), tagH + TAG_H + 4
+      end
+      local c = tagColor(t)
+      S.Box(b, C.bg, { c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 1 })
+      b.text:SetText(t)
+      b.text:SetTextColor(c[1], c[2], c[3], 1)
+      b:SetWidth(w)
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", tx, ty)
+      b:Show()
+      tx = tx + w + 6
+    end
+    for i = #tags + 1, #(r.tagBoxes or {}) do r.tagBoxes[i]:Hide() end
+    nameH = nameH + tagH
     r.why:ClearAllPoints()
     r.why:SetPoint("TOPLEFT", 38, -(12 + nameH + 7))
     r.why:SetWidth(width - 38)
