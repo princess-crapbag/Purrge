@@ -5,7 +5,7 @@ local _, ns = ...
 local S = ns.Style
 local C = S.colors
 
-local tab = { label = "Settings" }
+local tab = { label = "Settings", settings = true } -- opened from the cog in the title bar
 ns.AddTab(tab)
 
 local rows, hiddenRows = {}, {}

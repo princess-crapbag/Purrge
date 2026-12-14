@@ -198,21 +198,28 @@ local function stopName(stop)
   return "?"
 end
 
+-- A stop as something to do: "Run to NPC Kernda", "Take the boat from Auberdine, Darkshore".
+local function action(stop)
+  if stop.kind == "fly" then return stop.label .. " to " .. stop.toName end
+  if stop.kind == "land" then return stop.label end
+  if stop.kind == "cross" then
+    return "Take the " .. (stop.ride == "zeppelin" and "zeppelin" or "boat") .. " from " .. stop.label:gsub("^%a+ from ", "")
+  end
+  if stop.who then return "Run to NPC " .. stop.who end
+  return "Head into " .. stopName(stop)
+end
+
 function pin:OnMouseEnter()
   local stop = self.stop
   if not stop then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-  GameTooltip:SetText(self.n .. " · " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
-  if stop.kind == "fly" then
-    GameTooltip:AddLine("Fly to " .. stop.toName, 1, 1, 1)
-    GameTooltip:AddLine(stop.who .. ", flight master", C.dim[1], C.dim[2], C.dim[3])
-  elseif stop.kind == "land" then
-    GameTooltip:AddLine("You land here.", C.dim[1], C.dim[2], C.dim[3])
-  elseif stop.kind == "cross" then
-    GameTooltip:AddLine((stop.ride == "zeppelin" and "Ride to " or "Sail to ") .. stop.toName, 1, 1, 1)
-    GameTooltip:AddLine("Wait on the " .. (stop.ride == "zeppelin" and "zeppelin tower" or "dock") .. " for it.",
-      C.dim[1], C.dim[2], C.dim[3])
-  else
+  -- AddLine, not SetText, for the title: other addons that add to tooltips hook SetText,
+  -- and their lines would land between ours.
+  GameTooltip:ClearLines()
+  GameTooltip:AddLine(self.n .. ". " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
+  if stop.kind == "fly" or stop.kind == "cross" then
+    GameTooltip:AddLine("to " .. stop.toName .. ".", 1, 1, 1)
+  elseif not stop.kind then
     if stop.who and stop.label then
       GameTooltip:AddLine("Turn in:", C.dim[1], C.dim[2], C.dim[3])
     end
@@ -224,14 +231,14 @@ function pin:OnMouseEnter()
       GameTooltip:AddLine(table.concat(stop.items, ", "), C.dim[1], C.dim[2], C.dim[3], true)
     end
   end
-  if stop.assumed then
-    GameTooltip:AddLine("Purrge thinks you know this flight path. Talk to any flight master and it will know for sure.",
-      C.dim[1], C.dim[2], C.dim[3], true)
-  end
   if self.nextStop then
-    GameTooltip:AddLine("Next: " .. self.nextN .. " " .. stopName(self.nextStop), C.teal[1], C.teal[2], C.teal[3])
+    GameTooltip:AddLine("Next: " .. action(self.nextStop) .. ".", C.teal[1], C.teal[2], C.teal[3])
   else
-    GameTooltip:AddLine("Last stop", C.teal[1], C.teal[2], C.teal[3])
+    GameTooltip:AddLine("Last stop.", C.teal[1], C.teal[2], C.teal[3])
+  end
+  if stop.assumed then
+    GameTooltip:AddLine("Purrge assumes you know this flight path until you next talk to a flight master.",
+      C.dim[1], C.dim[2], C.dim[3], true)
   end
   if ns.HasTomTom and ns.HasTomTom() then
     GameTooltip:AddLine("Click for a TomTom waypoint here.", C.dim[1], C.dim[2], C.dim[3])
@@ -372,14 +379,18 @@ local function register()
         if m then px, py = project(m, x, y, mapID) end
         if px then
           px, py = nudge(px, py)
-          local nextStop = leg.stops[i + 1]
-          if not nextStop then
-            -- The next stop is the first on the next continent.
-            local li
-            for k, l in ipairs(r.legs) do if l == leg then li = k end end
-            local nl = li and r.legs[li + 1]
-            nextStop = nl and nl.stops[1]
+          -- What you do next. A flight's landing is part of the flight, so a flight
+          -- says what comes after you land.
+          local function after(li, si)
+            local l = r.legs[li]
+            if l and l.stops[si + 1] then return l.stops[si + 1], li, si + 1 end
+            local nl = r.legs[li + 1]
+            if nl and nl.stops[1] then return nl.stops[1], li + 1, 1 end
           end
+          local li
+          for k, l in ipairs(r.legs) do if l == leg then li = k end end
+          local nextStop, nli, nsi = after(li, i)
+          if stop.kind == "fly" and nextStop and nextStop.kind == "land" then nextStop = after(nli, nsi) end
           local p = map:AcquirePin(PIN, { stop = stop, n = n, x = px, y = py, nextStop = nextStop, nextN = n + 1 })
           firstPin = firstPin or p
           if prev and prev.n == n - 1 then

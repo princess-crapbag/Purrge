@@ -85,8 +85,11 @@ local function build()
   end
   bar:SetScript("OnDragStop", dragStop)
   -- Hovering the title bar says it can be dragged, so nobody thinks the window is stuck.
+  -- Above the window, so it never covers the tabs you're reaching for.
   local function moveHint(owner)
-    GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
+    GameTooltip:SetOwner(owner, "ANCHOR_NONE")
+    GameTooltip:ClearAllPoints()
+    GameTooltip:SetPoint("BOTTOM", f, "TOP", 0, 16)
     GameTooltip:AddLine("Drag the title bar or the window's edge to move it.", 1, 1, 1)
     GameTooltip:Show()
   end
@@ -116,7 +119,27 @@ local function build()
   f.close:SetPoint("RIGHT", -PAD + 1, 0)
   -- One button for where you're standing: sell at a vendor, bank at the bank.
   f.here = S.Button(bar, "", function(self) if self.run then self.run() end end, 12)
-  f.here:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  -- Settings: a cog left of Close, lit gold while Settings is open.
+  f.cog = S.Button(bar, "", function()
+    if f.tabIndex == f.settingsIndex then f:SelectTab(f.lastTab or 1) else f:SelectTab(f.settingsIndex) end
+  end, 12)
+  f.cog:SetSize(f.cog:GetHeight(), f.cog:GetHeight())
+  f.cog.icon = f.cog:CreateTexture(nil, "OVERLAY")
+  f.cog.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\Cog")
+  f.cog.icon:SetSize(14, 14)
+  f.cog.icon:SetPoint("CENTER")
+  f.cog.tip = "Settings"
+  local paintCog = f.cog.Paint
+  function f.cog:Paint()
+    paintCog(self)
+    if self.icon then
+      if self.on then self.icon:SetVertexColor(0.106, 0.078, 0.031, 1)
+      else self.icon:SetVertexColor(unpack(self.hovered and C.text or C.dim)) end
+    end
+  end
+  f.cog:Paint()
+  f.cog:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
+  f.here:SetPoint("RIGHT", f.cog, "LEFT", -6, 0)
   f.here:Hide()
 
   f.title = S.Text(bar, 14)
@@ -126,7 +149,7 @@ local function build()
   f.sub = S.Text(bar, 12, C.dim)
   f.sub:SetWordWrap(false)
   f.sub:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
-  f.sub:SetPoint("RIGHT", f.close, "LEFT", -10, 0)
+  f.sub:SetPoint("RIGHT", f.cog, "LEFT", -10, 0)
   -- Hover the status line for the exact times your bags and bank were read.
   f.subHit = CreateFrame("Frame", nil, bar)
   f.subHit:SetAllPoints(f.sub)
@@ -268,10 +291,15 @@ local function build()
   f.tabButtons = {}
   local x = PAD
   for i, tab in ipairs(ns.tabs) do
-    local b = S.Button(f, tab.label, function() f:SelectTab(i) end)
-    b:SetPoint("TOPLEFT", PAD + (x - PAD), -TABS_Y)
-    x = x + b:GetWidth() + 4
-    f.tabButtons[i] = b
+    -- Settings opens from the cog, not the tab row.
+    if tab.settings then
+      f.settingsIndex = i
+    else
+      local b = S.Button(f, tab.label, function() f:SelectTab(i) end)
+      b:SetPoint("TOPLEFT", PAD + (x - PAD), -TABS_Y)
+      x = x + b:GetWidth() + 4
+      f.tabButtons[i] = b
+    end
   end
 
   -- Search, at the right end of the tab row: shared by every tab.
@@ -413,6 +441,7 @@ local function build()
   end)
 
   function f:SelectTab(i)
+    if i ~= self.settingsIndex then self.lastTab = i end
     self.tabIndex = i
     ns.db.ui.tab = i
     self.ScrollTo(0)
@@ -449,7 +478,7 @@ local function build()
       end
     end
     b:SetShown(b.run ~= nil)
-    self.sub:SetPoint("RIGHT", b.run and b or self.close, "LEFT", -10, 0)
+    self.sub:SetPoint("RIGHT", b.run and b or self.cog, "LEFT", -10, 0)
   end
 
   function f:Redraw()
@@ -469,7 +498,7 @@ local function build()
     local bank = " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime))
     local room = self:GetWidth() - PAD - 14 - S.Measure(ns.title, 14) - 10 - 10
       - (self.here:IsShown() and (self.here:GetWidth() + 6) or 0)
-      - self.close:GetWidth() - PAD
+      - self.close:GetWidth() - PAD - self.cog:GetWidth() - 6
     local text
     for _, t in ipairs({
       name .. " · " .. slots .. after .. bank,
@@ -481,7 +510,8 @@ local function build()
       if S.Measure(t, 12) <= room then break end
     end
     self.sub:SetText(text)
-    for i, b in ipairs(self.tabButtons) do b:SetOn(i == self.tabIndex) end
+    for i, b in pairs(self.tabButtons) do b:SetOn(i == self.tabIndex) end
+    self.cog:SetOn(self.tabIndex == self.settingsIndex)
     for i, page in pairs(self.pages) do page:SetShown(i == self.tabIndex) end
     local i = self.tabIndex
     local page = self.pages[i]
