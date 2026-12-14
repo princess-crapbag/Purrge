@@ -83,16 +83,30 @@ local function build()
   -- Hovering the title bar says it can be dragged, so nobody thinks the window is stuck.
   local function moveHint(owner)
     GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
-    GameTooltip:AddLine("Drag the title bar to move this window.", 1, 1, 1)
+    GameTooltip:AddLine("Drag the title bar or the window's edge to move it.", 1, 1, 1)
     GameTooltip:Show()
   end
   bar:SetScript("OnEnter", moveHint)
   bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  -- A filled bar, so it reads as something to grab.
+  S.Box(bar, { 0.114, 0.137, 0.157, 1 }, { 0.114, 0.137, 0.157, 1 })
   local line = bar:CreateTexture(nil, "ARTWORK")
-  line:SetColorTexture(unpack(C.line))
+  line:SetColorTexture(0.227, 0.267, 0.302, 1)
   line:SetPoint("BOTTOMLEFT")
   line:SetPoint("BOTTOMRIGHT")
   line:SetHeight(1)
+  f.barLine = line
+  -- The grip: two columns of three dots, left of the title.
+  f.dots = {}
+  for col = 0, 1 do
+    for row = -1, 1 do
+      local d = bar:CreateTexture(nil, "OVERLAY")
+      d:SetSize(2, 2)
+      d:SetColorTexture(1, 1, 1, 1)
+      d:SetPoint("CENTER", bar, "LEFT", PAD + 1 + col * 4, row * 4)
+      f.dots[#f.dots + 1] = d
+    end
+  end
 
   f.close = S.Button(bar, "Close", function() f:Hide() end)
   f.close:SetPoint("RIGHT", -PAD + 1, 0)
@@ -104,7 +118,7 @@ local function build()
   f.title = S.Text(bar, 14)
   f.title:SetText(ns.title)
   f.title:SetWordWrap(false)
-  f.title:SetPoint("LEFT", PAD, 0)
+  f.title:SetPoint("LEFT", PAD + 14, 0)
   f.sub = S.Text(bar, 12, C.dim)
   f.sub:SetWordWrap(false)
   f.sub:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
@@ -123,10 +137,109 @@ local function build()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Bags read: " .. ns.ExactTime(me.bagTime), 1, 1, 1)
     GameTooltip:AddLine("Bank read: " .. (ns.bankOpen and "open now" or ns.ExactTime(me.bankTime)), 1, 1, 1)
-    GameTooltip:AddLine("Drag the title bar to move this window.", 0.62, 0.59, 0.54)
+    GameTooltip:AddLine("Drag the title bar or the window's edge to move it.", 0.62, 0.59, 0.54)
     GameTooltip:Show()
   end)
   f.subHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+  -- The edge: a 6 px frame around the whole window that drags it too, with a soft glow
+  -- outside it. Both are drawn on the window itself, under its own box, so they can never
+  -- cover it; four thin strips just outside the window catch the mouse.
+  local RING = 6
+  f:SetClampRectInsets(-RING - 8, RING + 8, RING + 8, -RING - 8) -- keep the edge and glow on screen
+  local function under(inset, sub)
+    local t = S.Rounded(f, "BACKGROUND", sub)
+    t:SetPoint("TOPLEFT", -inset, inset)
+    t:SetPoint("BOTTOMRIGHT", inset, -inset)
+    return t
+  end
+  local glowOuter = under(RING + 8, -8)
+  local glowInner = under(RING + 3, -7)
+  local ringEdge = under(RING, -6)
+  local ringFill = under(RING - 1, -5)
+  local strips = {}
+  for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local st = CreateFrame("Frame", nil, f)
+    if side == "TOP" or side == "BOTTOM" then
+      st:SetPoint(side .. "LEFT", f, side .. "LEFT", -RING, side == "TOP" and RING or -RING)
+      st:SetPoint(side .. "RIGHT", f, side .. "RIGHT", RING, side == "TOP" and RING or -RING)
+      st:SetHeight(RING)
+    else
+      st:SetPoint("TOP" .. side, f, "TOP" .. side, side == "LEFT" and -RING or RING, 0)
+      st:SetPoint("BOTTOM" .. side, f, "BOTTOM" .. side, side == "LEFT" and -RING or RING, 0)
+      st:SetWidth(RING)
+    end
+    st:EnableMouse(true)
+    st:RegisterForDrag("LeftButton")
+    st:SetScript("OnDragStart", function() GameTooltip:Hide() f:StartMoving() end)
+    st:SetScript("OnDragStop", dragStop)
+    st:SetScript("OnEnter", moveHint)
+    st:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    strips[st] = true
+  end
+
+  -- At rest, and hovered (the Stronger look Aimee picked): edge, bar, line, text, glow.
+  local REST = { fill = { 0.137, 0.165, 0.188 }, edge = { 0.227, 0.267, 0.302 }, bar = { 0.114, 0.137, 0.157 },
+    line = { 0.227, 0.267, 0.302 }, title = C.text, sub = C.dim, dots = C.dim }
+  local HOVER = { fill = { 0.184, 0.369, 0.353 }, edge = { 0.624, 0.941, 0.886 }, bar = { 0.169, 0.306, 0.290 },
+    line = { 0.624, 0.941, 0.886 }, title = { 1, 1, 1 }, sub = { 0.812, 0.914, 0.894 }, dots = { 0.788, 1, 0.961 } }
+  local TEAL = { 0.498, 0.820, 0.761 }
+  local function mix(a, b, t) return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t end
+  local level, target = -1, 0
+  local function paintEdge(t)
+    ringFill:SetVertexColor(mix(REST.fill, HOVER.fill, t))
+    ringEdge:SetVertexColor(mix(REST.edge, HOVER.edge, t))
+    -- A 2 px edge when lit: the fill steps in one more pixel.
+    local inset = t > 0.5 and RING - 2 or RING - 1
+    ringFill:ClearAllPoints()
+    ringFill:SetPoint("TOPLEFT", -inset, inset)
+    ringFill:SetPoint("BOTTOMRIGHT", inset, -inset)
+    glowInner:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], 0.28 * t)
+    glowOuter:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], 0.16 * t)
+    local br, bg, bb = mix(REST.bar, HOVER.bar, t)
+    S.Box(bar, { br, bg, bb, 1 }, { br, bg, bb, 1 })
+    f.barLine:SetColorTexture(mix(REST.line, HOVER.line, t))
+    f.barLine:SetHeight(t > 0.5 and 2 or 1)
+    f.title:SetTextColor(mix(REST.title, HOVER.title, t))
+    f.sub:SetTextColor(mix(REST.sub, HOVER.sub, t))
+    for _, d in ipairs(f.dots) do d:SetVertexColor(mix(REST.dots, HOVER.dots, t)) end
+  end
+  paintEdge(0)
+
+  -- Lit while the mouse is on something that drags (the bar, the status line or the
+  -- edge: not a button on it, and not a window covering it), or while you're dragging.
+  local grabbing = false
+  local function overDrag()
+    local foci = GetMouseFoci and GetMouseFoci()
+    local focus = foci and foci[1] or (GetMouseFocus and GetMouseFocus())
+    return focus == bar or focus == f.subHit or (focus and strips[focus]) or false
+  end
+  local watcher = CreateFrame("Frame", nil, f)
+  watcher:SetScript("OnHide", function()
+    -- Closing the window while hovered: the cursor and the look go back to normal.
+    if target == 1 then pcall(ResetCursor) end
+    target, level, grabbing = 0, 0, false
+    paintEdge(0)
+  end)
+  watcher:SetScript("OnUpdate", function(_, elapsed)
+    local want = (grabbing or overDrag()) and 1 or 0
+    if want ~= target then
+      target = want
+      -- The game's four-way move cursor while you can drag.
+      if want == 1 then pcall(SetCursor, "Interface\\CURSOR\\UI-Cursor-Move") else pcall(ResetCursor) end
+    end
+    if level ~= target then
+      local step = elapsed / 0.1 -- a tenth of a second to fade
+      level = level < 0 and target or (target > level and math.min(target, level + step) or math.max(target, level - step))
+      paintEdge(level)
+    end
+  end)
+  local regions = { bar, f.subHit }
+  for st in pairs(strips) do regions[#regions + 1] = st end
+  for _, region in ipairs(regions) do
+    region:HookScript("OnDragStart", function() grabbing = true end)
+    region:HookScript("OnDragStop", function() grabbing = false end)
+  end
 
   -- Tabs
   f.tabButtons = {}
@@ -331,7 +444,7 @@ local function build()
     if cc then name = string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, name) end
     local after = frees > 0 and (", " .. (free + frees) .. " after cleanup") or ""
     local bank = " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime))
-    local room = self:GetWidth() - PAD - S.Measure(ns.title, 14) - 10 - 10
+    local room = self:GetWidth() - PAD - 14 - S.Measure(ns.title, 14) - 10 - 10
       - (self.here:IsShown() and (self.here:GetWidth() + 6) or 0)
       - self.close:GetWidth() - PAD
     local text

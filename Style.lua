@@ -40,6 +40,8 @@ local function rounded(parent, layer, sub)
   return t
 end
 
+S.Rounded = rounded -- one rounded texture, for drawing shapes Box doesn't cover
+
 -- A rounded box: a border color behind a fill inset by one pixel.
 function S.Box(frame, fill, border)
   if not frame.fbcBorder then
