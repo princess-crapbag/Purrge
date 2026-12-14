@@ -67,13 +67,13 @@ function ns.PendingQuestItems()
       for _, r in ipairs(v.rels) do
         local st = Q.Status(r.q)
         if st == "log" or st == "open" then
-          for _, area in ipairs(Q.Places(r.q)) do e.allPlaces[area] = true end
+          for _, area in ipairs(Q.PlacesNow(r.q)) do e.allPlaces[area] = true end
           if skips[r.q.name] then
             e.skipped[#e.skipped + 1] = r
           else
             e.quests[#e.quests + 1] = r
             if st == "log" then e.active = true end
-            for _, area in ipairs(Q.Places(r.q)) do
+            for _, area in ipairs(Q.PlacesNow(r.q)) do
               if not e.places[area] then
                 e.places[area] = true
                 e.placeList[#e.placeList + 1] = area
@@ -117,10 +117,15 @@ function ns.HeadingOutRoute()
         stop.items[#stop.items + 1] = e.v.item.name
         for _, rel in ipairs(e.quests) do
           if not stop.seenQ[rel.q.name] then
-            for _, p in ipairs(Q.Places(rel.q)) do
+            for _, p in ipairs(Q.PlacesNow(rel.q)) do
               if p == area then
                 stop.seenQ[rel.q.name] = true
                 stop.quests[#stop.quests + 1] = { name = rel.q.name }
+                -- Handed in here: the pin goes on whoever takes it.
+                local fin = Q.Finisher(rel.q)
+                if fin and fin.area == area and fin.x and not stop.x then
+                  stop.x, stop.y, stop.who = fin.x, fin.y, fin.name
+                end
                 break
               end
             end

@@ -366,6 +366,16 @@ function Q.Places(q)
   return places
 end
 
+-- Where a quest still sends you: once it's ready to hand in, only where you hand it in.
+-- The zone it's filed under in your quest log doesn't count by then.
+function Q.PlacesNow(q)
+  if q.id and Q.InLog(q.id) and Q.Ready(q.id) then
+    local fin = Q.Finisher(q)
+    if fin and fin.area then return { fin.area } end
+  end
+  return Q.Places(q)
+end
+
 function Q.Neighbors(areaID)
   return D.near[areaID] or {}
 end

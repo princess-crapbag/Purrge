@@ -60,6 +60,9 @@ local function hops(a, b)
   return 99
 end
 
+ns.PlayerSpot = playerSpot
+ns.ZoneHops = hops
+
 local function dist(ax, ay, bx, by) return ((ax - bx) ^ 2 + (ay - by) ^ 2) ^ 0.5 end
 
 -- Ready quests in the log, in your quest log's order.

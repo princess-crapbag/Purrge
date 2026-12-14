@@ -84,6 +84,8 @@ local function route()
     local r
     if which == "turnin" and ns.TurnInRoute then r = ns.TurnInRoute()
     elseif which == "headout" and ns.HeadingOutRoute then r = ns.HeadingOutRoute() end
+    -- On the map, the route also says where to catch a flight.
+    if r and ns.AddFlights then r = ns.AddFlights(r) end
     cached = r or false
   end
   return cached or nil
@@ -176,6 +178,9 @@ function pin:OnAcquired(info)
   if not self.built then build(self) end
   self.stop, self.n, self.nextStop, self.nextN = info.stop, info.n, info.nextStop, info.nextN
   self.num:SetText(info.n)
+  -- Teal for travel (a flight master), gold for a stop with something to hand in.
+  local c = info.stop and info.stop.kind and C.teal or C.gold
+  self.fill:SetVertexColor(c[1], c[2], c[3], 1)
   if self.UseFrameLevelType then pcall(self.UseFrameLevelType, self, "PIN_FRAME_LEVEL_TOPMOST") end
   if self.SetScalingLimits then self:SetScalingLimits(1, 1, 1.25) end
   self:SetPosition(info.x, info.y)
@@ -193,10 +198,33 @@ function pin:OnMouseEnter()
   if not stop then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText(self.n .. " · " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
-  if stop.who then GameTooltip:AddLine(ns.Quests.ZoneName(stop.area), C.dim[1], C.dim[2], C.dim[3]) end
-  for _, q in ipairs(stop.quests or {}) do GameTooltip:AddLine(q.name, 1, 1, 1) end
-  if stop.items and #stop.items > 0 then
-    GameTooltip:AddLine(table.concat(stop.items, ", "), C.dim[1], C.dim[2], C.dim[3], true)
+  local zone = ns.Quests.ZoneName(stop.area)
+  if stop.kind == "fly" then
+    GameTooltip:AddLine(stop.who .. ", " .. stop.place .. " flight master", C.dim[1], C.dim[2], C.dim[3])
+    local to = stop.to
+    GameTooltip:AddLine("Fly to " .. (to.nodes and to.nodes[1] or (ns.FlightPlace(to) .. ", " .. ns.Quests.ZoneName(to.area))), 1, 1, 1)
+  elseif stop.kind == "land" then
+    if stop.arrive then
+      GameTooltip:AddLine(zone .. " · " .. stop.arrive, C.dim[1], C.dim[2], C.dim[3])
+      GameTooltip:AddLine("Once you're in " .. stop.arrive .. ", fly here.", 1, 1, 1)
+    else
+      GameTooltip:AddLine(zone .. " · you land here", C.dim[1], C.dim[2], C.dim[3])
+    end
+  else
+    if stop.label and stop.who then
+      -- A Heading out stop: the zone is the title, so say who takes it.
+      GameTooltip:AddLine("Turn in to " .. stop.who, C.dim[1], C.dim[2], C.dim[3])
+    elseif stop.who then
+      GameTooltip:AddLine(zone, C.dim[1], C.dim[2], C.dim[3])
+    end
+    for _, q in ipairs(stop.quests or {}) do GameTooltip:AddLine(q.name, 1, 1, 1) end
+    if stop.items and #stop.items > 0 then
+      GameTooltip:AddLine(table.concat(stop.items, ", "), C.dim[1], C.dim[2], C.dim[3], true)
+    end
+  end
+  if stop.assumed then
+    GameTooltip:AddLine("Purrge thinks you know this flight path. Talk to any flight master and it will know for sure.",
+      C.dim[1], C.dim[2], C.dim[3], true)
   end
   if self.nextStop then
     GameTooltip:AddLine("Next: " .. self.nextN .. " " .. stopName(self.nextStop), C.teal[1], C.teal[2], C.teal[3])
@@ -267,6 +295,8 @@ local function drawLines(map, segments)
         used = used + 1
         local d = dash(used)
         local ax, ay, bx, by = x1 + ux * t, y1 + uy * t, x1 + ux * t2, y1 + uy * t2
+        local c = s[5] and C.teal or C.gold
+        d.gold:SetColorTexture(c[1], c[2], c[3], 1)
         for _, l in ipairs({ d.shade, d.gold }) do
           l:SetStartPoint("TOPLEFT", canvas, ax, ay)
           l:SetEndPoint("TOPLEFT", canvas, bx, by)
@@ -350,8 +380,10 @@ local function register()
           end
           local p = map:AcquirePin(PIN, { stop = stop, n = n, x = px, y = py, nextStop = nextStop, nextN = n + 1 })
           firstPin = firstPin or p
-          if prev and prev.n == n - 1 then segments[#segments + 1] = { prev.x, prev.y, px, py } end
-          prev = { n = n, x = px, y = py }
+          if prev and prev.n == n - 1 then
+            segments[#segments + 1] = { prev.x, prev.y, px, py, prev.fly and stop.kind == "land" }
+          end
+          prev = { n = n, x = px, y = py, fly = stop.kind == "fly" }
         else
           prev = nil
         end
