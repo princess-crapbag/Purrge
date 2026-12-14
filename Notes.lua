@@ -23,6 +23,43 @@ ns.Notes = {
   [282712] = { "KEEP", "Libram of Binding, a level 50 enchant quest item. Worth keeping, or worth a lot on the auction house." },
 }
 
+-- From the research sweep (2026-12-14): each checked against two sources among ItemTree,
+-- KeepOrToss, ForeverDB, Wowhead's Forever pages, warcraft.wiki.gg and Icy Veins.
+local N = ns.Notes
+N[274964] = { "KEEP", "Hand in 10 to Archmage Celindra (Alliance) or Nuara Tremorhoof (Horde) in Dalaran for Dalaran reputation, then 5 at a time until Honored. After Honored, vendor them." }
+N[286732] = { "KEEP", "Toss it into water for +30 Fishing for 30 minutes.",
+  when = function() return ns.HasProfession("Fishing") end,
+  otherwise = { "SELL", "Toss it into water for +30 Fishing for 30 minutes. You don't fish, so sell it." } }
+N[280612] = { "KEEP", "A reusable light from the Duskwood quest An Unfortunate End. Forever's secrets use it too." }
+N[275989] = { "KEEP", "Summons Lyn the Ignored, a hidden boss in the City of Dalaran dungeon: use it on the purple rune past Atrexis. It isn't used up." }
+N[275903] = { "KEEP", "Starts a level 55 quest: use it, then take it to the druid at the summit of Mount Hyjal." }
+N[272017] = { "KEEP", "With Overseer's License and the Bronzebeard Wedding Contract (from Emperor Thaurissan in Blackrock Depths), hand it to Pix Xizzix in Booty Bay for an Undermine Satchel." }
+N[272018] = { "KEEP", "With Nefarion's Remit and the Bronzebeard Wedding Contract (from Emperor Thaurissan in Blackrock Depths), hand it to Pix Xizzix in Booty Bay for an Undermine Satchel." }
+N[281241] = { "KEEP", "Bring 5 with 5 Winterspring Owl Feathers to Evie Whirlbrew in Everlook for a Potion of Winterspring Shrouding, which hides you from Winterspring's creatures." }
+N[264108] = { "KEEP", "Bring it with an Enchanted Mageweave Pouch to Impsy in Felwood for a Coin Pouch and trade reputation. Or sell the writ on the auction house." }
+N[273128] = { "KEEP", "One of three reagents for the Arcane Forge camp item (Enchanting 300, with Blueprint: Arcane Forge). You have Enchanting.",
+  when = function() return ns.HasProfession("Enchanting") end,
+  otherwise = function()
+    local who = ns.WhoHas("Enchanting")
+    if #who > 0 then
+      return "ALT", "One of three reagents for the Arcane Forge camp item (Enchanting 300, with Blueprint: Arcane Forge): mail it to " .. table.concat(who, " or ") .. " (Enchanting), or sell it on the auction house."
+    end
+    return "SELL", "One of three reagents for the Arcane Forge camp item (Enchanting 300). None of your characters enchants, so sell it on the auction house."
+  end }
+N[9421] = { "KEEP", "A warlock's healthstone: an instant heal on its own cooldown, apart from potions. Use it in an emergency." }
+N[8529] = { "CALL", "Each drink turns you into a skeleton, shrinks you, or gives you slow fall. People keep it for fun and safe jumps. It only vendors for 1s 75c." }
+N[9250] = { "KEEP", "Starts Ship Schedules: hand it to Security Chief Bilgewhizzle in Steamwheedle Port, Tanaris. No fighting, free gold and Gadgetzan reputation." }
+N[12445] = { "KEEP", "Bring it to Tinkee Steamboil at Flame Crest in Burning Steppes to finish Return to Tinkee." }
+-- The warlock Dreadsteed epic mount quests.
+local function warlock() return select(2, UnitClass("player")) == "WARLOCK" end
+for itemID, step in pairs({ [18688] = "Imp Delivery: take it to the alchemy lab in Scholomance, then back to Gorzeeki Wildeyes in Burning Steppes",
+    [18590] = "Rage of Blood wants 30, for Mor'zul Bloodbringer in Burning Steppes",
+    [18802] = "sold by Gorzeeki Wildeyes in Burning Steppes" }) do
+  N[itemID] = { "KEEP", "For the warlock Dreadsteed epic mount quests: " .. step .. ".",
+    when = warlock,
+    otherwise = { "DELETE", "Only warlocks use it, for the Dreadsteed epic mount quests." } }
+end
+
 -- Forever herb seeds (ItemTree's data, 2026-12-14): they grow in a Greenhouse, or combine
 -- at a Seed Hybridizer at a camp. The game files them as herbs, which they aren't.
 for _, itemID in ipairs({ 268415, 268416, 268417, 268418 }) do

@@ -547,7 +547,12 @@ function ns.Verdict(itemID, holding)
     v.key, v.why = "KEEP", MORROW_FARM[itemID]
   elseif ns.Notes[itemID] then
     local note = ns.Notes[itemID]
-    v.key, v.why = NOTE_KEY[note[1]] or note[1], note[2]
+    local k, why = note[1], note[2]
+    if note.when and not note.when() then
+      local o = note.otherwise
+      if type(o) == "function" then k, why = o() else k, why = o[1], o[2] end
+    end
+    v.key, v.why = NOTE_KEY[k] or k, why
   elseif qKey then
     v.key, v.why = qKey, qWhy
   else
