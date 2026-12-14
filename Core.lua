@@ -321,5 +321,4 @@ end
 
 -- Typing it is never required: the bag button and the minimap's addon menu open the window too.
 SLASH_PURRGE1 = "/purrge"
-SLASH_PURRGE2 = "/fbc"
 SlashCmdList.PURRGE = function() ns.Toggle() end

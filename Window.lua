@@ -198,6 +198,36 @@ function ns.OpenTab(i)
   f:Redraw()
 end
 
+-- Key bindings (Bindings.xml): the names the Key Bindings menu shows, and what they run.
+BINDING_HEADER_PURRGE = "Purrge"
+BINDING_NAME_PURRGE_TOGGLE = "Open or close Purrge"
+BINDING_NAME_PURRGE_TURNINS = "Open or close Turn-ins"
+function Purrge_ToggleWindow() ns.Toggle() end
+function Purrge_ToggleTurnIns()
+  local i
+  for n, t in ipairs(ns.tabs) do if t.label == "Turn-ins" then i = n end end
+  if not i then return ns.Toggle() end
+  local f = ns.window
+  if f and f:IsShown() and f.tabIndex == i then f:Hide() else ns.OpenTab(i) end
+end
+
+-- Out of the way in combat: hides when a fight starts, comes back when it ends.
+local combat = CreateFrame("Frame")
+combat:RegisterEvent("PLAYER_REGEN_DISABLED")
+combat:RegisterEvent("PLAYER_REGEN_ENABLED")
+combat:SetScript("OnEvent", function(_, event)
+  local f = ns.window
+  if event == "PLAYER_REGEN_DISABLED" then
+    if f and f:IsShown() then
+      combat.wasOpen = true
+      f:Hide()
+    end
+  elseif combat.wasOpen then
+    combat.wasOpen = false
+    if f then f:Show() end
+  end
+end)
+
 ---------------------------------------------------------------------------
 -- Keep dialog: a reason, then keep on this character or on all of them.
 ---------------------------------------------------------------------------

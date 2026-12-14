@@ -1,0 +1,10 @@
+<!-- Key bindings: Esc > Options > Key Bindings > AddOns > Purrge. The game loads this
+     file by its name; it isn't listed in the .toc. -->
+<Bindings>
+  <Binding name="PURRGE_TOGGLE" header="PURRGE" category="ADDONS">
+    Purrge_ToggleWindow()
+  </Binding>
+  <Binding name="PURRGE_TURNINS" category="ADDONS">
+    Purrge_ToggleTurnIns()
+  </Binding>
+</Bindings>
