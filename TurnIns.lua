@@ -290,7 +290,7 @@ ns.HasTomTom = tomtom
 -- A waypoint for any route stop: Turn-ins stops by quest giver, Heading out stops by
 -- place (the zone's middle, or a dungeon's entrance).
 function ns.WaypointStop(stop)
-  if stop.who and stop.x and D.uiMap[stop.area] then return waypoint(stop) end
+  if stop.who and stop.x and stop.quests and not stop.label and D.uiMap[stop.area] then return waypoint(stop) end
   local area, x, y = stop.mapArea or stop.area, stop.x, stop.y
   if not D.uiMap[area] and D.entrance[area] then
     local d = D.entrance[area][1]

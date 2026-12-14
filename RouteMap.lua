@@ -191,31 +191,30 @@ function pin:OnReleased()
   if MapCanvasPinMixin and MapCanvasPinMixin.OnReleased then MapCanvasPinMixin.OnReleased(self) end
 end
 
-local function stopName(stop) return stop.label or stop.who or "?" end
+-- Every stop reads "Place, Zone" or "Person, Zone"; travel says what to do first.
+local function stopName(stop)
+  if stop.label then return stop.label end
+  if stop.who then return stop.who .. ", " .. (ns.Quests.ZoneName(stop.area) or "?") end
+  return "?"
+end
 
 function pin:OnMouseEnter()
   local stop = self.stop
   if not stop then return end
   GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
   GameTooltip:SetText(self.n .. " · " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
-  local zone = ns.Quests.ZoneName(stop.area)
   if stop.kind == "fly" then
-    GameTooltip:AddLine(stop.who .. ", " .. stop.place .. " flight master", C.dim[1], C.dim[2], C.dim[3])
-    local to = stop.to
-    GameTooltip:AddLine("Fly to " .. (to.nodes and to.nodes[1] or (ns.FlightPlace(to) .. ", " .. ns.Quests.ZoneName(to.area))), 1, 1, 1)
+    GameTooltip:AddLine("Fly to " .. stop.toName, 1, 1, 1)
+    GameTooltip:AddLine(stop.who .. ", flight master", C.dim[1], C.dim[2], C.dim[3])
   elseif stop.kind == "land" then
-    if stop.arrive then
-      GameTooltip:AddLine(zone .. " · " .. stop.arrive, C.dim[1], C.dim[2], C.dim[3])
-      GameTooltip:AddLine("Once you're in " .. stop.arrive .. ", fly here.", 1, 1, 1)
-    else
-      GameTooltip:AddLine(zone .. " · you land here", C.dim[1], C.dim[2], C.dim[3])
-    end
+    GameTooltip:AddLine("You land here.", C.dim[1], C.dim[2], C.dim[3])
+  elseif stop.kind == "cross" then
+    GameTooltip:AddLine((stop.ride == "zeppelin" and "Ride to " or "Sail to ") .. stop.toName, 1, 1, 1)
+    GameTooltip:AddLine("Wait on the " .. (stop.ride == "zeppelin" and "zeppelin tower" or "dock") .. " for it.",
+      C.dim[1], C.dim[2], C.dim[3])
   else
-    if stop.label and stop.who then
-      -- A Heading out stop: the zone is the title, so say who takes it.
-      GameTooltip:AddLine("Turn in to " .. stop.who, C.dim[1], C.dim[2], C.dim[3])
-    elseif stop.who then
-      GameTooltip:AddLine(zone, C.dim[1], C.dim[2], C.dim[3])
+    if stop.who and stop.label then
+      GameTooltip:AddLine("Turn in:", C.dim[1], C.dim[2], C.dim[3])
     end
     for _, q in ipairs(stop.quests or {}) do GameTooltip:AddLine(q.name, 1, 1, 1) end
     if stop.items and #stop.items > 0 then
@@ -381,9 +380,10 @@ local function register()
           local p = map:AcquirePin(PIN, { stop = stop, n = n, x = px, y = py, nextStop = nextStop, nextN = n + 1 })
           firstPin = firstPin or p
           if prev and prev.n == n - 1 then
-            segments[#segments + 1] = { prev.x, prev.y, px, py, prev.fly and stop.kind == "land" }
+            segments[#segments + 1] = { prev.x, prev.y, px, py, prev.travel }
           end
-          prev = { n = n, x = px, y = py, fly = stop.kind == "fly" }
+          -- The line out of a flight or a crossing is teal: you're riding, not walking.
+          prev = { n = n, x = px, y = py, travel = stop.kind == "fly" or stop.kind == "cross" }
         else
           prev = nil
         end

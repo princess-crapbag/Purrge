@@ -69,3 +69,27 @@ ns.Data.flights = {
   [255993] = { "Grakna", "H", 16591, 59.58, 45.12, { "Rog'mar, Riverglades" } },
   [257087] = { "Gretchen Mayberry", "A", 16591, 60.62, 81.51, { "Powderfuse Port, Riverglades", "Farholde Keep, Riverglades" } },
 }
+
+-- Boats and zeppelins between the continents. Dock spots are world yards (north, west)
+-- from the game's own tables; `fm` is the town's flight master, whose spot stands in when
+-- the game can't place the dock on the zone map.
+-- [key] = { town, areaID, continent instance, north, west, { A = fm npc, H = fm npc } }
+ns.Data.docks = {
+  auberdine = { "Auberdine", 148, 1, 6509.1, 799.2, { A = 3841 } },
+  menethil = { "Menethil Harbor", 11, 0, -3776.2, -731.8, { A = 1571 } },
+  theramore = { "Theramore", 15, 1, -3791.7, -4507.1, { A = 4321 } },
+  ratchet = { "Ratchet", 17, 1, -954.0, -3760.7, { A = 16227, H = 16227 } },
+  bootybay = { "Booty Bay", 33, 0, -14444.3, 509.6, { A = 2859, H = 2858 } },
+  orgrimmar = { "Orgrimmar", 14, 1, 1325.4, -4648.5, { H = 3310 } },
+  orgrimmargromgol = { "Orgrimmar", 14, 1, 1357.1, -4638.0, { H = 3310 } },
+  undercity = { "Undercity", 85, 0, 2066.1, 290.5, { H = 4551 } },
+  gromgol = { "Grom'gol", 33, 0, -12418.8, 235.4, { H = 1387 } },
+}
+-- { dock, dock, "boat" or "zeppelin", side }: both ways. Only those between continents.
+ns.Data.crossings = {
+  { "auberdine", "menethil", "boat", "A" },
+  { "theramore", "menethil", "boat", "A" },
+  { "ratchet", "bootybay", "boat", "AH" },
+  { "orgrimmar", "undercity", "zeppelin", "H" },
+  { "orgrimmargromgol", "gromgol", "zeppelin", "H" },
+}

@@ -105,30 +105,36 @@ function ns.ClearHeadingOut() wipe(chosen()) end
 -- zone you also picked, or where you are, when there are two.
 function ns.HeadingOutRoute()
   local set = chosen()
-  local byArea = {}
+  -- One stop per person you hand things to in a zone ("Kernda, Felwood"), and one for the
+  -- zone itself when a quest there isn't ready to hand in yet ("Burning Steppes").
+  local byArea, byKey = {}, {}
   for _, e in ipairs(ns.PendingQuestItems()) do
-    for _, area in ipairs(e.placeList) do
-      if set[area] then
-        local stop = byArea[area]
-        if not stop then
-          stop = { area = area, label = Q.ZoneName(area), items = {}, quests = {}, seenQ = {} }
-          byArea[area] = stop
-        end
-        stop.items[#stop.items + 1] = e.v.item.name
-        for _, rel in ipairs(e.quests) do
-          if not stop.seenQ[rel.q.name] then
-            for _, p in ipairs(Q.PlacesNow(rel.q)) do
-              if p == area then
-                stop.seenQ[rel.q.name] = true
-                stop.quests[#stop.quests + 1] = { name = rel.q.name }
-                -- Handed in here: the pin goes on whoever takes it.
-                local fin = Q.Finisher(rel.q)
-                if fin and fin.area == area and fin.x and not stop.x then
-                  stop.x, stop.y, stop.who = fin.x, fin.y, fin.name
-                end
-                break
-              end
+    for _, rel in ipairs(e.quests) do
+      for _, area in ipairs(Q.PlacesNow(rel.q)) do
+        if set[area] then
+          local fin = Q.Finisher(rel.q)
+          local ready = Q.InLog(rel.q.id) and Q.Ready(rel.q.id)
+          local person = ready and fin and fin.area == area and fin.x and fin.name
+          local key = area .. "|" .. (person or "")
+          local stop = byKey[key]
+          if not stop then
+            stop = { area = area, items = {}, quests = {}, seenQ = {}, seenI = {} }
+            if person then
+              stop.who, stop.x, stop.y = person, fin.x, fin.y
+              stop.label = person .. ", " .. Q.ZoneName(area)
+            else
+              stop.label = Q.ZoneName(area)
             end
+            byKey[key] = stop
+            byArea[key] = stop
+          end
+          if not stop.seenI[e.id] then
+            stop.seenI[e.id] = true
+            stop.items[#stop.items + 1] = e.v.item.name
+          end
+          if not stop.seenQ[rel.q.name] then
+            stop.seenQ[rel.q.name] = true
+            stop.quests[#stop.quests + 1] = { name = rel.q.name }
           end
         end
       end
@@ -136,7 +142,8 @@ function ns.HeadingOutRoute()
   end
   local here = C_Map and C_Map.GetBestMapForUnit and C_Map.GetBestMapForUnit("player")
   local list = {}
-  for area, stop in pairs(byArea) do
+  for _, stop in pairs(byArea) do
+    local area = stop.area
     local doors = ns.Data.entrance[area]
     if doors then
       local pick = doors[1]

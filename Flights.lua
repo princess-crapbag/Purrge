@@ -125,6 +125,61 @@ end
 ns.NearestFlight = nearest
 
 ---------------------------------------------------------------------------
+-- Boats and zeppelins
+---------------------------------------------------------------------------
+
+-- A dock as { area, x, y, name }: placed on its zone map by the game, else at the town's
+-- flight master.
+local dockCache = {}
+local function dock(key)
+  if dockCache[key] then return dockCache[key] end
+  local d = D.docks and D.docks[key]
+  if not d then return nil end
+  local area, x, y = d[2], nil, nil
+  local map = D.uiMap[area]
+  if map and C_Map and C_Map.GetMapPosFromWorldPos and CreateVector2D then
+    local ok, _, pos = pcall(C_Map.GetMapPosFromWorldPos, d[3], CreateVector2D(d[4], d[5]), map)
+    if ok and pos then
+      local px, py = pos:GetXY()
+      if px and px >= 0 and px <= 1 and py >= 0 and py <= 1 then x, y = px * 100, py * 100 end
+    end
+  end
+  if not x then
+    local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+    local f = d[6] and (d[6][side] or d[6].A or d[6].H)
+    f = f and D.flights[f]
+    if f then area, x, y = f[3], f[4], f[5] end
+  end
+  if not x then return nil end
+  -- Named the way the game names the town's flight path, so a stop reads the same either way.
+  local name = d[1] .. ", " .. Q.ZoneName(d[2])
+  for _, id in pairs(d[6] or {}) do
+    local f = D.flights[id]
+    if f and f[6] and f[6][1] and f[6][1]:find(d[1], 1, true) == 1 then name = f[6][1] break end
+  end
+  local out = { key = key, area = area, x = x, y = y, name = name }
+  dockCache[key] = out
+  return out
+end
+
+-- The crossings you can take from one continent to another, each way round.
+local function crossings(fromCont, toCont)
+  local side = UnitFactionGroup("player") == "Horde" and "H" or "A"
+  local out = {}
+  for _, c in ipairs(D.crossings or {}) do
+    if c[4] == side or c[4] == "AH" then
+      for _, pair in ipairs({ { c[1], c[2] }, { c[2], c[1] } }) do
+        local a, b = dock(pair[1]), dock(pair[2])
+        if a and b and D.continent[a.area] == fromCont and D.continent[b.area] == toCont then
+          out[#out + 1] = { from = a, to = b, kind = c[3] }
+        end
+      end
+    end
+  end
+  return out
+end
+
+---------------------------------------------------------------------------
 -- Flights on a route
 ---------------------------------------------------------------------------
 
@@ -135,16 +190,28 @@ local function spot(stop)
   return area, stop.x or 50, stop.y or 50
 end
 
+-- "Everlook, Winterspring": the game's name for the flight path, else town and zone.
+local function fullName(fm)
+  return (fm.nodes and fm.nodes[1]) or (placeOf(fm) .. ", " .. Q.ZoneName(fm.area))
+end
+ns.FlightName = fullName
+
 local function flyStop(from, to)
   local _, assumed = ns.FlightKnown(from)
-  return { kind = "fly", label = "Fly out of " .. Q.ZoneName(from.area), who = from.name, place = placeOf(from),
-    node = from.nodes and from.nodes[1], area = from.area, x = from.x, y = from.y, to = to, assumed = assumed }
+  return { kind = "fly", label = "Fly from " .. fullName(from), who = from.name, area = from.area, x = from.x, y = from.y,
+    toName = fullName(to), assumed = assumed }
 end
 
-local function landStop(fm, arrive)
+local function landStop(fm)
   local _, assumed = ns.FlightKnown(fm)
-  return { kind = "land", label = placeOf(fm), who = fm.name, area = fm.area, x = fm.x, y = fm.y,
-    node = fm.nodes and fm.nodes[1], arrive = arrive, assumed = assumed }
+  return { kind = "land", label = "Land at " .. fullName(fm), who = fm.name, area = fm.area, x = fm.x, y = fm.y,
+    assumed = assumed }
+end
+
+local function crossStop(c)
+  local verb = c.kind == "zeppelin" and "Zeppelin" or "Boat"
+  return { kind = "cross", label = verb .. " from " .. c.from.name, area = c.from.area, x = c.from.x, y = c.from.y,
+    toName = c.to.name, ride = c.kind }
 end
 
 -- Flying from A to B is worth it when walking to the flight master and from the one you
@@ -160,37 +227,113 @@ local function flight(a1, x1, y1, a2, x2, y2)
   return from, to
 end
 
--- A copy of a route with flights added: from where you stand to the first stop, between
--- stops far apart, and the flight master to head for on another continent.
+-- Getting from A to B on one continent: a flight when it's worth it.
+local function travel(stops, a1, x1, y1, a2, x2, y2)
+  local from, to = flight(a1, x1, y1, a2, x2, y2)
+  if from then
+    stops[#stops + 1] = flyStop(from, to)
+    stops[#stops + 1] = landStop(to)
+  end
+end
+
+-- Roughly how long a trip takes, in yards ridden: a flight counts as half its length,
+-- plus the ride to and from the flight masters.
+local function cost(a1, x1, y1, a2, x2, y2)
+  local walk = apart(a1, x1, y1, a2, x2, y2)
+  local from, to = flight(a1, x1, y1, a2, x2, y2)
+  if not from then return walk end
+  return apart(a1, x1, y1, from.area, from.x, from.y) + apart(from.area, from.x, from.y, to.area, to.x, to.y) * 0.5
+    + apart(to.area, to.x, to.y, a2, x2, y2)
+end
+
+-- The crossing that makes the shortest trip either side of the water.
+local function bestCrossing(a1, x1, y1, a2, x2, y2)
+  local best, bestCost
+  for _, c in ipairs(crossings(D.continent[a1], D.continent[a2])) do
+    local cost = cost(a1, x1, y1, c.from.area, c.from.x, c.from.y) + cost(c.to.area, c.to.x, c.to.y, a2, x2, y2)
+    if not best or cost < bestCost then best, bestCost = c, cost end
+  end
+  return best
+end
+
+-- Stops in one zone, nearest first from where you'll come in: where you stand when
+-- you're already in that zone, else the flight master nearest them.
+local function ordered(list, fa, fx, fy)
+  local out, i = {}, 1
+  while i <= #list do
+    local a = spot(list[i])
+    local j = i
+    while list[j + 1] and a and spot(list[j + 1]) == a do j = j + 1 end
+    local run = {}
+    for k = i, j do run[#run + 1] = list[k] end
+    if #run > 1 then
+      local sx, sy
+      if fa == a then
+        sx, sy = fx, fy
+      else
+        local bestD
+        for _, s in ipairs(run) do
+          local _, x, y = spot(s)
+          local fm, d = nearest(a, x, y)
+          if fm and fm.area == a and (not bestD or d < bestD) then sx, sy, bestD = fm.x, fm.y, d end
+        end
+      end
+      if sx then
+        local sorted = {}
+        while #run > 0 do
+          local pick, pickD
+          for k, s in ipairs(run) do
+            local _, x, y = spot(s)
+            local d = (x - sx) ^ 2 + (y - sy) ^ 2
+            if not pick or d < pickD then pick, pickD = k, d end
+          end
+          local s = table.remove(run, pick)
+          sorted[#sorted + 1] = s
+          local _, x, y = spot(s)
+          sx, sy = x, y
+        end
+        run = sorted
+      end
+    end
+    for _, s in ipairs(run) do out[#out + 1] = s end
+    -- Where the next run comes in from.
+    local last = out[#out]
+    if last and spot(last) then fa, fx, fy = spot(last) end
+    i = j + 1
+  end
+  return out
+end
+
+-- A copy of a route with travel added: flights from where you stand, between stops far
+-- apart, and a boat or zeppelin (with flights either side) between continents.
 function ns.AddFlights(r)
   if not (r and r.legs) then return r end
-  local hereArea, hx, hy
-  if ns.PlayerSpot then hereArea, hx, hy = ns.PlayerSpot() end
+  local fa, fx, fy
+  if ns.PlayerSpot then
+    local a, x, y = ns.PlayerSpot()
+    if a and x and D.uiMap[a] and D.continent[a] then fa, fx, fy = a, x, y end
+  end
   local out = {}
   for k, v in pairs(r) do out[k] = v end
   out.legs = {}
   for li, leg in ipairs(r.legs) do
     local stops = {}
-    local fa, fx, fy
-    local first = leg.stops[1]
-    local firstArea = first and spot(first)
-    if hereArea and hx and firstArea and D.continent[hereArea] == D.continent[firstArea] then
-      fa, fx, fy = hereArea, hx, hy
-    end
-    for i, stop in ipairs(leg.stops) do
+    for _, stop in ipairs(ordered(leg.stops, fa, fx, fy)) do
       local a, x, y = spot(stop)
       if a then
-        if fa then
-          local from, to = flight(fa, fx, fy, a, x, y)
-          if from then
-            stops[#stops + 1] = flyStop(from, to)
-            stops[#stops + 1] = landStop(to)
+        if fa and D.continent[fa] ~= D.continent[a] then
+          local c = bestCrossing(fa, fx, fy, a, x, y)
+          if c then
+            travel(stops, fa, fx, fy, c.from.area, c.from.x, c.from.y)
+            -- Flying in to the dock's town: the boat pin says it all, no landing pin too.
+            if stops[#stops] and stops[#stops].kind == "land" then stops[#stops] = nil end
+            stops[#stops + 1] = crossStop(c)
+            fa, fx, fy = c.to.area, c.to.x, c.to.y
+          else
+            fa = nil
           end
-        elseif i == 1 and li > 1 then
-          -- Another continent: once you're over there, this is the flight master to make for.
-          local to = nearest(a, x, y)
-          if to and apart(to.area, to.x, to.y, a, x, y) > 300 then stops[#stops + 1] = landStop(to, leg.continent) end
         end
+        if fa then travel(stops, fa, fx, fy, a, x, y) end
         fa, fx, fy = a, x, y
       end
       stops[#stops + 1] = stop
