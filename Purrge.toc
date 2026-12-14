@@ -7,7 +7,7 @@
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1873276
 ## Dependencies: QuestieDB
-## OptionalDeps: TomTom, EllesmereUI, EllesmereUIBags
+## OptionalDeps: TomTom, EllesmereUI, EllesmereUIBags, ItemTree
 ## SavedVariables: PurrgeDB
 ## IconTexture: Interface\Icons\INV_Misc_Bag_10
 ## AddonCompartmentFunc: Purrge_OnCompartmentClick

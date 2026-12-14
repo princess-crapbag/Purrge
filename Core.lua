@@ -274,6 +274,13 @@ events:SetScript("OnEvent", function(_, event, arg1)
     ns.Launcher.Init()
     ns.RegisterMarks()
     ns.RegisterBankRun()
+    -- ItemTree's data loads a moment after login, and its answers can change with its
+    -- settings: judge everything again when either happens.
+    local api = rawget(_G, "ItemTreeAPI")
+    if type(api) == "table" and api.version == 1 then
+      if api.RegisterReadyCallback then pcall(api.RegisterReadyCallback, function() ns.Refresh() end) end
+      if api.RegisterChangeCallback then pcall(api.RegisterChangeCallback, function() ns.Refresh() end) end
+    end
     ns.RegisterCategories()
   elseif event == "BAG_UPDATE_DELAYED" then
     ns.ScanBags()

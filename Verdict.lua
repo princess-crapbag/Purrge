@@ -172,6 +172,68 @@ end
 -- Everything else, by type.
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- ItemTree (optional): what an item is used for, from its own database of recipes,
+-- tools, quests and vendors. Purrge asks it before ever saying to get rid of something.
+---------------------------------------------------------------------------
+
+local function itemTree(itemID, link)
+  local api = rawget(_G, "ItemTreeAPI")
+  if type(api) ~= "table" or api.version ~= 1 or not api.IsReady or not api.IsReady() then return nil end
+  local ok, facts = pcall(api.GetItemFacts, itemID, link)
+  if not ok or type(facts) ~= "table" or type(facts.keep) ~= "table" then return nil end
+  return facts
+end
+
+local USE_WORDS = { reagent = "a crafting reagent", tool = "a profession tool", teaches = "it teaches something",
+  lock = "it opens something", quest = "a quest needs it", spell = "a class ability uses it" }
+
+-- ItemTree's reason in a few words: its own reason lines, else the kinds of use it knows.
+local function itemTreeWhy(facts)
+  local lines = facts.keep.lines or {}
+  if #lines > 1 then
+    local parts = {}
+    for i = 2, #lines do parts[#parts + 1] = lines[i] end
+    return table.concat(parts, "; ")
+  end
+  local parts = {}
+  for kind, n in pairs((facts.uses and facts.uses.kinds) or {}) do
+    if type(n) == "number" and n > 0 and USE_WORDS[kind] then parts[#parts + 1] = USE_WORDS[kind] end
+  end
+  table.sort(parts)
+  return #parts > 0 and table.concat(parts, ", ") or nil
+end
+
+-- Does ItemTree know a use still ahead? Returns "mine" (a use of this character's,
+-- which ItemTree keeps it for), "any" (a use for someone), or nil.
+local function itemTreeUse(facts)
+  if not facts or facts.keep.never or facts.keep.off then return nil end
+  if facts.keep.byUse then return "mine" end
+  if facts.uses and (facts.uses.current or 0) > 0 then return "any" end
+  return nil
+end
+
+-- ItemTree confirms the item has no use at all: its verdict is a sale and it knows none.
+local function itemTreeNoUse(facts)
+  if not facts or facts.keep.byUse then return false end
+  local state = facts.keep.state
+  return (state == "vendor" or state == "worthless" or state == "sell") and (facts.uses and (facts.uses.current or 0) == 0)
+end
+ns.ItemTreeFacts = itemTree
+
+---------------------------------------------------------------------------
+-- Morrowgrain farming: with an Evergreen Pouch, Tharlendris Seeds and Un'Goro Soil grow
+-- Morrowgrain, which Darnassus takes for reputation. Holding the pouch means you farm it.
+---------------------------------------------------------------------------
+
+local POUCH = 11020
+local MORROW_FARM = {
+  [11020] = "Your Evergreen Pouch: with Tharlendris Seeds and Un'Goro Soil it grows Morrowgrain for Darnassus reputation.",
+  [11022] = "Seeds for your Evergreen Pouch: with Un'Goro Soil it grows Morrowgrain from them.",
+  [11018] = "Soil for your Evergreen Pouch: with Tharlendris Seeds it grows Morrowgrain from it.",
+  [11040] = "Morrowgrain from your Evergreen Pouch: turn it in for Darnassus reputation.",
+}
+
 -- Profession tools: white gear (or trade goods) a profession needs in your bags. The
 -- general rules would call them junk. Names checked against QuestieDB 2026-12-14.
 local TOOLS = {
@@ -271,6 +333,9 @@ local function typeVerdict(itemID, item, holding)
       return "CALL", "Bind-on-pickup gear. If you no longer wear it, vendor it for " .. money(sell) .. "."
     end
     if req > 0 and level - req >= 10 then
+      if quality <= 1 and not itemTreeNoUse(itemTree(itemID, item.link)) then
+        return "CALL", "White gear for level " .. req .. ". Nothing Purrge can check confirms it has no other use, so it's your call. It vendors for " .. money(sell) .. "."
+      end
       return "SELL", "Gear for level " .. req .. ". You're " .. level .. ". Vendor it for " .. money(sell) .. " or put it on the auction house."
     end
     if quality >= 2 and level < req then return "KEEP", "An upgrade for later: you can wear it at level " .. req .. "." end
@@ -279,29 +344,32 @@ local function typeVerdict(itemID, item, holding)
       if use then
         return "CALL", "White gear with a use: " .. use .. ". Keep it if you use that; otherwise vendor it for " .. money(sell) .. "."
       end
-      return "SELL", "White gear with no special effect. Vendor it for " .. money(sell) .. "."
+      if itemTreeNoUse(itemTree(itemID, item.link)) then
+        return "SELL", "White gear with no special effect, and ItemTree knows no use for it. Vendor it for " .. money(sell) .. "."
+      end
+      return "CALL", "White gear with no special effect Purrge can see. Nothing confirms it has no other use, so it's your call. It vendors for " .. money(sell) .. "."
     end
     return "CALL", "Gear" .. (req > 0 and (" for level " .. req) or "") .. ". Keep it if you wear it or plan to. Otherwise vendor it for " .. money(sell) .. "."
   end
 
   if classID == 7 then
     if subID == 9 then
-      if ns.HasProfession("Alchemy") then return "KEEP", "Herb for your Alchemy." end
-      return sendTo("Herb", { "Alchemy" })
+      if ns.HasProfession("Alchemy") then return "KEEP", "Herb, gathered by Herbalism. Used in Alchemy, which you have." end
+      return sendTo("Herb, gathered by Herbalism", { "Alchemy" })
     end
     if subID == 5 then
       if ns.HasProfession("Tailoring") then return "KEEP", "Cloth for your Tailoring." end
       return sendTo("Cloth", { "Tailoring" })
     end
     if subID == 6 then
-      if ns.HasProfession("Leatherworking") then return "KEEP", "Leather for your Leatherworking." end
-      return sendTo("Leather", { "Leatherworking" })
+      if ns.HasProfession("Leatherworking") then return "KEEP", "Leather, gathered by Skinning. Used in Leatherworking, which you have." end
+      return sendTo("Leather, gathered by Skinning", { "Leatherworking" })
     end
     if subID == 7 then
       if ns.HasProfession("Blacksmithing") or ns.HasProfession("Engineering") or ns.HasProfession("Mining") then
-        return "KEEP", "Metal or stone for your crafting."
+        return "KEEP", "Ore, metal or stone, from Mining. Used in your crafting."
       end
-      return sendTo("Metal or stone", { "Blacksmithing", "Engineering", "Mining" })
+      return sendTo("Ore, metal or stone, from Mining", { "Blacksmithing", "Engineering", "Mining" })
     end
     if subID == 12 then
       if ns.HasProfession("Enchanting") then return "KEEP", "Material for your Enchanting." end
@@ -464,6 +532,8 @@ function ns.Verdict(itemID, holding)
     v.mark = mark
   elseif qKey == "KEEP" and (live == "log" or live == "chain" or live == "book") then
     v.key, v.why = qKey, qWhy
+  elseif MORROW_FARM[itemID] and (itemID == POUCH or ns.Holdings()[POUCH]) then
+    v.key, v.why = "KEEP", MORROW_FARM[itemID]
   elseif ns.Notes[itemID] then
     local note = ns.Notes[itemID]
     v.key, v.why = NOTE_KEY[note[1]] or note[1], note[2]
@@ -471,6 +541,21 @@ function ns.Verdict(itemID, holding)
     v.key, v.why = qKey, qWhy
   else
     v.key, v.why = typeVerdict(itemID, item, holding)
+  end
+  -- The safety net: never say to vendor or delete what ItemTree knows a use for. A use
+  -- of your own makes it a Keep; a use for anyone makes it your call. (Auction house
+  -- stays: selling it there is how someone who needs it gets it.)
+  if v.key == "SELL" or v.key == "DELETE" then
+    local facts = itemTree(itemID, link)
+    local use = itemTreeUse(facts)
+    if use then
+      local why = itemTreeWhy(facts)
+      if use == "mine" then
+        v.key, v.why = "KEEP", "ItemTree says you still have a use for it" .. (why and (": " .. why) or "") .. "."
+      else
+        v.key, v.why = "CALL", "ItemTree knows a use for it" .. (why and (": " .. why) or "") .. ". Keep it, sell it on the auction house, or mail it to someone who can use it."
+      end
+    end
   end
   if v.key == "SELL" then v.key, v.why, v.ahPrice = sellWhere(itemID, item, holding, v.why) end
   cache[itemID] = v
