@@ -279,20 +279,44 @@ end
 -- Sell: to a vendor, or on the auction house.
 ---------------------------------------------------------------------------
 
--- Auctionator's last price for the item, or nil.
-local function auctionPrice(itemID, link)
+-- The item's auction price from your price addons: Auctionator first, then Auctioneer.
+-- Returns price, a phrase naming where it came from ("Auctionator's last price, 3 days
+-- ago"), or nil when neither has seen it.
+local function call(fn, ...)
+  if not fn then return nil end
+  local ok, a = pcall(fn, ...)
+  if ok then return a end
+end
+
+local function auctionator(itemID, link)
   local api = Auctionator and Auctionator.API and Auctionator.API.v1
   if not api then return nil end
-  local price
-  if link and api.GetAuctionPriceByItemLink then
-    local ok, p = pcall(api.GetAuctionPriceByItemLink, "Purrge", link)
-    if ok then price = p end
-  end
-  if not price and api.GetAuctionPriceByItemID then
-    local ok, p = pcall(api.GetAuctionPriceByItemID, "Purrge", itemID)
-    if ok then price = p end
-  end
-  if type(price) == "number" and price > 0 then return price end
+  local price = link and call(api.GetAuctionPriceByItemLink, "Purrge", link)
+  if not price then price = call(api.GetAuctionPriceByItemID, "Purrge", itemID) end
+  if type(price) ~= "number" or price <= 0 then return nil end
+  -- Days since Auctionator saw it; nil once it's over three weeks.
+  local age = link and call(api.GetAuctionAgeByItemLink, "Purrge", link)
+  if age == nil then age = call(api.GetAuctionAgeByItemID, "Purrge", itemID) end
+  local when
+  if type(age) ~= "number" then when = "over three weeks ago"
+  elseif age < 1 then when = "today"
+  elseif age < 2 then when = "yesterday"
+  else when = math.floor(age) .. " days ago" end
+  return price, "Auctionator's last price (" .. when .. ")"
+end
+
+local function auctioneer(link)
+  local api = AucAdvanced and AucAdvanced.API
+  if not (api and link) then return nil end
+  local price = call(api.GetMarketValue, link)
+  if type(price) ~= "number" or price <= 0 then return nil end
+  return math.floor(price), "Auctioneer's market price"
+end
+
+local function auctionPrice(itemID, link)
+  local price, source = auctionator(itemID, link)
+  if price then return price, source end
+  return auctioneer(link)
 end
 ns.AuctionPrice = auctionPrice
 
@@ -326,18 +350,18 @@ local function sellWhere(itemID, item, holding, why)
   if bound(item, holding) then
     return forVendor(mentionsAH and "It's bound to you, so it can't go on the auction house." or nil)
   end
-  local price = auctionPrice(itemID, item.link)
+  local price, source = auctionPrice(itemID, item.link)
   if price then
     if worthListing(price, sell) then
-      local ah = "Auctionator's last price is " .. money(price) .. ", against " .. money(sell) .. " from a vendor: put it on the auction house."
+      local ah = source .. " is " .. money(price) .. ", against " .. money(sell) .. " from a vendor: put it on the auction house."
       local text, n = why:gsub("Vendor it for [^%.]- or put it on the auction house%.", ah)
       if n == 0 then text, n = why:gsub("Vendor it for [^%.]*%.", ah) end
       if n == 0 then
-        text = mentionsAH and (why .. " Auctionator's last price is " .. money(price) .. ".") or (why .. " " .. ah)
+        text = mentionsAH and (why .. " " .. source .. " is " .. money(price) .. ".") or (why .. " " .. ah)
       end
       return "AUCTION", text, price
     end
-    return forVendor(mentionsAH and ("Auctionator's last price is only " .. money(price) .. ", not worth listing.") or nil)
+    return forVendor(mentionsAH and (source .. " is only " .. money(price) .. ", not worth listing.") or nil)
   end
   -- No price to go on: trust the reason.
   if mentionsAH and not why:find("Vendor it") then return "AUCTION", why end
