@@ -85,7 +85,11 @@ function S.Button(parent, label, onClick, size)
     self:Paint()
   end
   function b:Paint()
-    if not self:IsEnabled() then
+    if not self:IsEnabled() and self.plainWhenOff then
+      -- A hint, not a button: no box, so it doesn't look clickable.
+      S.Box(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+      self.label:SetTextColor(unpack(C.dim))
+    elseif not self:IsEnabled() then
       S.Box(self, C.panel, C.line)
       self.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3], 0.6)
     elseif self.on then

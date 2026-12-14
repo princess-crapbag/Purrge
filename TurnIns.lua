@@ -230,6 +230,10 @@ end
 -- Waypoints
 ---------------------------------------------------------------------------
 
+-- The game font has no arrow character (→ draws as an empty box), so travel lines use
+-- the send-to-alt arrow texture, tinted to match their blue text.
+local TRAVEL_ARROW = "|TInterface\\AddOns\\Purrge\\Media\\Mark-arrow:12:12:0:-1:32:32:0:32:0:32:112:181:255|t "
+
 local function tomtom() return TomTom and TomTom.AddWaypoint and true or false end
 
 -- The waypoints Purrge added, so Clear route removes only ours, never the player's own.
@@ -473,6 +477,7 @@ function tab.Draw(page, width)
       leave.title:SetTextColor(unpack(C.orange))
       leave.title:SetPoint("RIGHT", leave.action, "LEFT", -10, 0)
       leave.title:SetText("Before you leave: " .. #needs .. (#needs == 1 and " item is" or " items are") .. " in your bank")
+      leave.action.plainWhenOff = true
       leave.action:SetLabel(ns.bankOpen and "Take these out" or "Open your bank to take these out")
       leave.action:SetEnabled(ns.bankOpen == true)
       leave.action.run = function()
@@ -539,7 +544,7 @@ function tab.Draw(page, width)
       r:SetWidth(width - 24)
       local yy = 0
       if stop.travel and stop.travel > 0 then
-        r.travel:SetText("→ " .. Q.ZoneName(stop.area) .. (stop.travel == 1 and ", next door" or (", " .. stop.travel .. " zones over")))
+        r.travel:SetText(TRAVEL_ARROW .. Q.ZoneName(stop.area) .. (stop.travel == 1 and ", next door" or (", " .. stop.travel .. " zones over")))
         r.travel:Show()
         yy = 22
       else

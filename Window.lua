@@ -15,7 +15,12 @@ local function ago(t)
   local s = time() - t
   if s < 60 then return "just now" end
   if s < 3600 then return math.floor(s / 60) .. " min ago" end
-  return date("%I:%M %p", t):gsub("^0", "")
+  if s < 86400 then
+    local h = math.floor(s / 3600)
+    return h .. (h == 1 and " hour ago" or " hours ago")
+  end
+  local d = math.floor(s / 86400)
+  return d == 1 and "yesterday" or (d .. " days ago")
 end
 
 local function build()

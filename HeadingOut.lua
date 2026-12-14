@@ -478,6 +478,7 @@ function tab.Draw(page, width)
       s.title:SetPoint("RIGHT", s, "RIGHT", -12, 0)
     end
     if d.action and #d.list > 0 then
+      s.action.plainWhenOff = true
       s.action:SetLabel(ns.bankOpen and d.action or "Open your bank to move these")
       s.action:SetEnabled(ns.bankOpen == true)
       local list, where = d.list, d.where
