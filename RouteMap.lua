@@ -50,6 +50,30 @@ function ns.RouteMapButton(parent, which, x, y)
   b:ClearAllPoints()
   b:SetPoint("TOPLEFT", x, -y)
   b:Show()
+
+  -- Clear route, beside it: shown only when there's something to clear.
+  local c = parent.clearRouteButton
+  if not c then
+    c = S.Button(parent, "Clear route", function(self)
+      if self.which == "headout" and ns.ClearHeadingOut then ns.ClearHeadingOut() end
+      if ns.RouteMapShown() == self.which then ns.SetRouteMap(nil) end
+      local n = ns.ClearOurWaypoints and ns.ClearOurWaypoints() or 0
+      if n > 0 then ns.Print("Removed " .. n .. (n == 1 and " TomTom waypoint." or " TomTom waypoints.")) end
+      GameTooltip:Hide()
+      if ns.window and ns.window:IsShown() then ns.window:Redraw() end
+    end, 12)
+    parent.clearRouteButton = c
+  end
+  c.which = which
+  local waypoints = ns.HasOurWaypoints and ns.HasOurWaypoints()
+  if which == "headout" then
+    c.tip = "Turns off every place you picked, takes this route off your world map and removes the TomTom waypoints Purrge set."
+  else
+    c.tip = "Takes this route off your world map and removes the TomTom waypoints Purrge set. Your quests stay in your log."
+  end
+  c:ClearAllPoints()
+  c:SetPoint("TOPLEFT", b, "TOPRIGHT", 6, 0)
+  c:SetShown(which == "headout" or on or waypoints == true)
   return b:GetHeight()
 end
 

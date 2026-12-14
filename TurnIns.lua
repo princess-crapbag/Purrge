@@ -232,10 +232,49 @@ end
 
 local function tomtom() return TomTom and TomTom.AddWaypoint and true or false end
 
+-- The waypoints Purrge added, so Clear route removes only ours, never the player's own.
+local ours = {}
+local redrawSoon = false
+
+local function addWaypoint(map, x, y, title)
+  local uid = TomTom:AddWaypoint(map, x, y, { title = title, from = ns.title, persistent = false })
+  if uid then ours[#ours + 1] = uid end
+  -- One redraw after a batch of waypoints, so Clear route shows.
+  if not redrawSoon then
+    redrawSoon = true
+    C_Timer.After(0, function()
+      redrawSoon = false
+      if ns.window and ns.window:IsShown() then ns.window:Redraw() end
+    end)
+  end
+end
+
+local function live(uid)
+  return not TomTom.IsValidWaypoint or TomTom:IsValidWaypoint(uid)
+end
+
+function ns.HasOurWaypoints()
+  if not tomtom() then return false end
+  for _, uid in ipairs(ours) do if live(uid) then return true end end
+  return false
+end
+
+-- Removes the waypoints Purrge added. Returns how many were still there.
+function ns.ClearOurWaypoints()
+  local n = 0
+  if tomtom() and TomTom.RemoveWaypoint then
+    for _, uid in ipairs(ours) do
+      if live(uid) and pcall(TomTom.RemoveWaypoint, TomTom, uid) then n = n + 1 end
+    end
+  end
+  wipe(ours)
+  return n
+end
+
 local function waypoint(stop)
   local map = D.uiMap[stop.area]
   if not (tomtom() and map and stop.x) then return false end
-  TomTom:AddWaypoint(map, stop.x / 100, stop.y / 100, { title = stop.who .. " (" .. #stop.quests .. (#stop.quests == 1 and " quest)" or " quests)"), from = ns.title, persistent = false })
+  addWaypoint(map, stop.x / 100, stop.y / 100, stop.who .. " (" .. #stop.quests .. (#stop.quests == 1 and " quest)" or " quests)"))
   return true
 end
 
@@ -254,7 +293,7 @@ function ns.WaypointStop(stop)
   end
   local map = D.uiMap[area]
   if not (tomtom() and map) then return false end
-  TomTom:AddWaypoint(map, (x or 50) / 100, (y or 50) / 100, { title = stop.label or stop.who, from = ns.title, persistent = false })
+  addWaypoint(map, (x or 50) / 100, (y or 50) / 100, stop.label or stop.who)
   return true
 end
 
@@ -396,6 +435,7 @@ function tab.Draw(page, width)
     y = y + ns.RouteMapButton(top, "turnin", 0, y) + 12
   else
     if top.routeMapButton then top.routeMapButton:Hide() end
+    if top.clearRouteButton then top.clearRouteButton:Hide() end
     y = y + 2
   end
   top:SetHeight(y)

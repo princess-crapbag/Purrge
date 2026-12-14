@@ -97,6 +97,9 @@ local function chosen()
   return mine
 end
 
+-- Clear route: turn off every place picked.
+function ns.ClearHeadingOut() wipe(chosen()) end
+
 -- The places you picked, as a route for the world map. A place only skipped quests
 -- point to stays off it. Dungeons sit on their entrance, picking the entrance in a
 -- zone you also picked, or where you are, when there are two.
@@ -417,6 +420,7 @@ function tab.Draw(page, width)
     y = y + ns.RouteMapButton(page, "headout", 0, y) + 14
   elseif page.routeMapButton then
     page.routeMapButton:Hide()
+    if page.clearRouteButton then page.clearRouteButton:Hide() end
   end
 
   for _, s in ipairs(sections) do s:Hide() end
