@@ -8,6 +8,7 @@ local Q, S = ns.Quests, ns.Style
 local M = "Interface\\AddOns\\Purrge\\Media\\Mark-"
 local RED = { 1.00, 0.30, 0.26 }
 local BLUE = { 0.56, 0.72, 0.92 }
+local GREEN = { 0.30, 0.80, 0.42 }
 
 -- The kinds of mark, in the order the Marks tab lists them.
 ns.MARKS = {
@@ -18,7 +19,8 @@ ns.MARKS = {
     color = { 1.00, 0.82, 0.12 }, outline = true },
   { key = "working", label = "Still working on", on = true, tex = M .. "dot", color = { 0.94, 0.76, 0.29 } },
   { key = "delete",  label = "Can delete", on = true, tex = M .. "x", color = RED },
-  { key = "sell",    label = "Sell", on = true, tex = M .. "coin", color = RED },
+  { key = "sell",    label = "Sell to a vendor", on = true, tex = M .. "coin", color = RED },
+  { key = "auction", label = "Sell on the auction house", on = true, tex = M .. "coin", color = GREEN },
   { key = "call",    label = "Your call, or check", on = true, tex = M .. "question", color = { 1.00, 0.62, 0.18 } },
   { key = "alt",     label = "Send to an alt", on = true, tex = M .. "arrow", color = { 0.50, 0.82, 0.78 } },
   { key = "keep",    label = "Keep (consumables, keys, adventurer prep…)", on = false, tex = M .. "dot", color = BLUE },
@@ -86,7 +88,8 @@ ns.MARK_CHOICES = {
   { "working", nil, "Still working on" },
   { "turnin", nil, "Turn in now (crawling outline)" },
   { "delete", nil, "Can delete" },
-  { "sell", nil, "Sell" },
+  { "sell", nil, "Sell to a vendor" },
+  { "auction", nil, "Sell on the auction house" },
   { "call", nil, "Your call" },
   { "alt", nil, "Send to an alt" },
   { "keep", "consumable", "Keep · consumable" },
@@ -134,7 +137,7 @@ function ns.QuestState(v)
   if inLog or v.live == "chain" then return "working" end
 end
 
-local VERDICT_MARK = { DELETE = "delete", SELL = "sell", CALL = "call", CHECK = "call", ALT = "alt",
+local VERDICT_MARK = { DELETE = "delete", VENDOR = "sell", AUCTION = "auction", CALL = "call", CHECK = "call", ALT = "alt",
   KEEP = "keep", KEPT = "keep", OPTIONAL = "keep" }
 
 -- The kind of mark an item gets, whether or not that kind is switched on.

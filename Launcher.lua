@@ -35,6 +35,7 @@ local function attach()
   button:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
   button:Show()
   button.host = host
+  ns.AttachBankRun(button)
 end
 
 function L.Init()
@@ -43,7 +44,10 @@ function L.Init()
     if f then
       f:HookScript("OnShow", attach)
       f:HookScript("OnHide", function()
-        if button and button.host == f then button:Hide() end
+        if button and button.host == f then
+          button:Hide()
+          ns.HideBankRun()
+        end
       end)
     end
   end

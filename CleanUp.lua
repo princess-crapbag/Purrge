@@ -7,7 +7,7 @@ local C = S.colors
 local tab = { label = "Clean up" }
 ns.AddTab(tab)
 
-local ACTION_ORDER = { "DELETE", "SELL", "ALT", "OPTIONAL", "CHECK", "CALL", "KEPT", "KEEP" }
+local ACTION_ORDER = { "DELETE", "VENDOR", "AUCTION", "ALT", "OPTIONAL", "CHECK", "CALL", "KEPT", "KEEP" }
 
 local function where(holding)
   if holding.bags and holding.bank then return "bags + bank" end
@@ -158,7 +158,11 @@ function tab.Draw(page, width)
   for _, e in ipairs(list) do
     if (searching and (not searchFilter or e.v.key == searchFilter)) or (not searching and e.v.key == filter) then
       group[#group + 1] = e
-      value = value + (e.v.item.sellPrice or 0) * e.v.count
+      if e.v.key == "AUCTION" then
+        value = value + (e.v.ahPrice or 0) * e.v.count
+      else
+        value = value + (e.v.item.sellPrice or 0) * e.v.count
+      end
       if e.holding.bags then inBags = inBags + 1 end
     end
   end
@@ -175,7 +179,7 @@ function tab.Draw(page, width)
   elseif def then
     header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
     local text = def.label .. " · " .. #group .. (#group == 1 and " item" or " items")
-    if filter == "SELL" and value > 0 then text = text .. " · about " .. ns.Money(value) end
+    if (filter == "VENDOR" or filter == "AUCTION") and value > 0 then text = text .. " · about " .. ns.Money(value) end
     header.text:SetText(text)
   else
     header.text:SetTextColor(unpack(C.dim))
@@ -183,7 +187,7 @@ function tab.Draw(page, width)
   end
   header.action:Hide()
   header.action.run = nil
-  if not searching and filter == "SELL" and inBags > 0 then
+  if not searching and filter == "VENDOR" and inBags > 0 then
     header.action:SetLabel(ns.merchantOpen and ("Sell the " .. math.min(inBags, 12) .. " in your bags") or "Talk to a vendor to sell")
     header.action:SetEnabled(ns.merchantOpen and not ns.bankOpen)
     header.action.tip = "Sells up to 12 at a time, so every sale stays in the vendor's buyback tab."
@@ -208,7 +212,7 @@ function tab.Draw(page, width)
     r.keep:SetOn(e.v.mark ~= nil)
     r.delete.itemID = e.id
     local k = searching and e.v.key or filter
-    local canDelete = e.holding.bags and (k == "DELETE" or k == "SELL" or k == "OPTIONAL" or k == "CALL")
+    local canDelete = e.holding.bags and (k == "DELETE" or k == "VENDOR" or k == "AUCTION" or k == "OPTIONAL" or k == "CALL")
     r.delete:SetShown(canDelete and true or false)
     r.keep:ClearAllPoints()
     r.keep:SetPoint("TOPRIGHT", 0, -8)

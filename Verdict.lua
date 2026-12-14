@@ -6,7 +6,8 @@ local Q = ns.Quests
 -- Verdict keys, their labels and colors, in the order the window lists them.
 ns.VERDICTS = {
   { key = "DELETE",   label = "Delete",       color = { 1.00, 0.42, 0.37 } },
-  { key = "SELL",     label = "Sell",         color = { 0.73, 0.71, 0.66 } },
+  { key = "VENDOR",   label = "Vendor",       color = { 0.73, 0.71, 0.66 } },
+  { key = "AUCTION",  label = "Auction house", color = { 0.42, 0.82, 0.48 } },
   { key = "ALT",      label = "Send to alt",  color = { 0.71, 0.55, 1.00 } },
   { key = "OPTIONAL", label = "Optional",     color = { 0.44, 0.71, 1.00 } },
   { key = "CHECK",    label = "Check",        color = { 1.00, 0.62, 0.18 } },
@@ -274,6 +275,75 @@ end
 -- Public: verdict for an item this character holds (or would hold).
 ---------------------------------------------------------------------------
 
+---------------------------------------------------------------------------
+-- Sell: to a vendor, or on the auction house.
+---------------------------------------------------------------------------
+
+-- Auctionator's last price for the item, or nil.
+local function auctionPrice(itemID, link)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if not api then return nil end
+  local price
+  if link and api.GetAuctionPriceByItemLink then
+    local ok, p = pcall(api.GetAuctionPriceByItemLink, "Purrge", link)
+    if ok then price = p end
+  end
+  if not price and api.GetAuctionPriceByItemID then
+    local ok, p = pcall(api.GetAuctionPriceByItemID, "Purrge", itemID)
+    if ok then price = p end
+  end
+  if type(price) == "number" and price > 0 then return price end
+end
+ns.AuctionPrice = auctionPrice
+
+-- Bound to you, by what the bags said, or always (bind on pickup, quest items).
+local function bound(item, holding)
+  if (holding.bags and holding.bags.bound) or (holding.bank and holding.bank.bound) then return true end
+  return item.bindType == 1 or item.bindType == 4
+end
+
+-- The auction house takes 5%; it has to beat the vendor by half again and 5s, or the
+-- trip isn't worth it.
+local function worthListing(price, sell)
+  local net = price * 0.95
+  return net >= sell * 1.5 and net - sell >= 500
+end
+
+-- Turns a "SELL" into "VENDOR" or "AUCTION", and says where in the reason.
+local function sellWhere(itemID, item, holding, why)
+  local sell = item.sellPrice or 0
+  local vendorText = "Vendor it for " .. money(sell) .. "."
+  why = why or ""
+  local mentionsAH = why:find("auction house") ~= nil
+  local function forVendor(extra)
+    local text = why:gsub(" or put it on the auction house", "")
+    text = text:gsub("Sell (%a+) on the auction house", "Vendor %1 for " .. money(sell))
+    if not text:lower():find("vendor") and sell > 0 then text = text .. " " .. vendorText end
+    if extra then text = text .. " " .. extra end
+    return "VENDOR", text
+  end
+  if (item.quality or 1) == 0 then return "VENDOR", why end
+  if bound(item, holding) then
+    return forVendor(mentionsAH and "It's bound to you, so it can't go on the auction house." or nil)
+  end
+  local price = auctionPrice(itemID, item.link)
+  if price then
+    if worthListing(price, sell) then
+      local ah = "Auctionator's last price is " .. money(price) .. ", against " .. money(sell) .. " from a vendor: put it on the auction house."
+      local text, n = why:gsub("Vendor it for [^%.]- or put it on the auction house%.", ah)
+      if n == 0 then text, n = why:gsub("Vendor it for [^%.]*%.", ah) end
+      if n == 0 then
+        text = mentionsAH and (why .. " Auctionator's last price is " .. money(price) .. ".") or (why .. " " .. ah)
+      end
+      return "AUCTION", text, price
+    end
+    return forVendor(mentionsAH and ("Auctionator's last price is only " .. money(price) .. ", not worth listing.") or nil)
+  end
+  -- No price to go on: trust the reason.
+  if mentionsAH and not why:find("Vendor it") then return "AUCTION", why end
+  return forVendor()
+end
+
 local cache = {}
 function ns.ClearVerdicts() wipe(cache) wipe(knownCache) end
 
@@ -312,6 +382,7 @@ function ns.Verdict(itemID, holding)
   else
     v.key, v.why = typeVerdict(itemID, item, holding)
   end
+  if v.key == "SELL" then v.key, v.why, v.ahPrice = sellWhere(itemID, item, holding, v.why) end
   cache[itemID] = v
   return v
 end

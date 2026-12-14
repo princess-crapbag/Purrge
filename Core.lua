@@ -43,6 +43,7 @@ function ns.Refresh()
     if ns.window and ns.window:IsShown() then ns.window:Redraw() end
     if ns.UpdateCategories then ns.UpdateCategories() end
     if ns.RefreshRouteMap then ns.RefreshRouteMap() end
+    if ns.UpdateBankRun then ns.UpdateBankRun() end
   end)
 end
 
@@ -148,6 +149,8 @@ local function readContainers(ids)
         local count = info.stackCount or 1
         entry.count = entry.count + count
         table.insert(entry.slots, { bag, slot, count })
+        -- Bound to you: it can't go on the auction house.
+        if info.isBound then entry.bound = true end
       end
     end
   end
@@ -260,6 +263,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     ns.Quests.Init()
     ns.Launcher.Init()
     ns.RegisterMarks()
+    ns.RegisterBankRun()
     ns.RegisterCategories()
   elseif event == "BAG_UPDATE_DELAYED" then
     ns.ScanBags()
@@ -272,6 +276,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     C_Timer.After(0.3, function() ns.ScanBank() ns.Refresh() end)
   elseif event == "BANKFRAME_CLOSED" then
     ns.bankOpen = false
+    ns.EndBankRun()
     ns.Refresh()
   elseif event == "PLAYERBANKSLOTS_CHANGED" then
     ns.ScanBank()
