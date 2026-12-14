@@ -90,6 +90,16 @@ local function initDB()
 end
 
 function ns.CharName() return UnitName("player") end
+
+-- Free and total slots across your bags (the backpack and the four bag slots).
+function ns.BagSpace()
+  local free, total = 0, 0
+  for bag = 0, NUM_BAG_SLOTS or 4 do
+    total = total + (C_Container.GetContainerNumSlots(bag) or 0)
+    free = free + (C_Container.GetContainerNumFreeSlots(bag) or 0)
+  end
+  return free, total
+end
 function ns.Me() return ns.db.chars[ns.CharName()] end
 
 local function updateCharacter()

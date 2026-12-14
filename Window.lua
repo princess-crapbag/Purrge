@@ -84,7 +84,7 @@ local function build()
   -- Search, at the right end of the tab row: shared by every tab.
   local box = CreateFrame("EditBox", nil, f)
   box:SetAutoFocus(false)
-  box:SetFont(STANDARD_TEXT_FONT, 13, "")
+  box:SetFont(ns.Style.Font(), 13, "")
   box:SetTextColor(unpack(C.text))
   box:SetTextInsets(26, 24, 0, 0)
   box:SetHeight(26)
@@ -158,7 +158,11 @@ local function build()
   function f:Redraw()
     local me = ns.Me()
     if not me then return end
-    self.sub:SetText(ns.CharName() .. " · bags " .. ago(me.bagTime) .. " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime)))
+    local free, total = ns.BagSpace()
+    local space = free .. " of " .. total .. " bag slots free"
+    local frees = ns.SlotsCleanupFrees and ns.SlotsCleanupFrees() or 0
+    if frees > 0 then space = space .. ", " .. (free + frees) .. " after cleanup" end
+    self.sub:SetText(ns.CharName() .. " · " .. space .. " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime)))
     for i, b in ipairs(self.tabButtons) do b:SetOn(i == self.tabIndex) end
     for i, page in pairs(self.pages) do page:SetShown(i == self.tabIndex) end
     local i = self.tabIndex
@@ -176,6 +180,7 @@ local function build()
   end
 
   f:SetScript("OnShow", function(self) self:Redraw() end)
+  f:SetScript("OnHide", function() if ns.EndBrowsing then ns.EndBrowsing() end end)
   f.tabIndex = math.min(ns.db.ui.tab or 1, #ns.tabs)
   ns.window = f
   return f
@@ -222,7 +227,7 @@ function ns.KeepDialog(itemID, name)
     local edit = CreateFrame("EditBox", nil, box)
     edit:SetPoint("TOPLEFT", 8, -2)
     edit:SetPoint("BOTTOMRIGHT", -8, 2)
-    edit:SetFont(STANDARD_TEXT_FONT, 13, "")
+    edit:SetFont(ns.Style.Font(), 13, "")
     edit:SetTextColor(unpack(C.text))
     edit:SetAutoFocus(false)
     edit:SetMaxLetters(200)

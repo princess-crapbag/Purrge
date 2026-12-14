@@ -9,13 +9,22 @@ ns.AddTab(tab)
 
 local ACTION_ORDER = { "DELETE", "VENDOR", "AUCTION", "ALT", "OPTIONAL", "CHECK", "CALL", "KEPT", "KEEP" }
 
+-- Keep and Kept by you need nothing done, so picking one lasts only while the window
+-- stays open; it always opens on the first group with something to do.
+local BROWSE = { KEPT = true, KEEP = true }
+local browsing
+function ns.EndBrowsing() browsing = nil end
+
 local function where(holding)
   if holding.bags and holding.bank then return "bags + bank" end
   return holding.bags and "bags" or "bank"
 end
 
 -- Everything held, with verdicts. Returns list, counts, and how many are still loading.
+-- Worked out once per frame: the title bar and the Clean up tab both ask on a redraw.
+local memo
 function ns.AllVerdicts()
+  if memo and memo.t == GetTime() then return memo.list, memo.counts, memo.loading end
   local list, counts, loading = {}, {}, 0
   for itemID, holding in pairs(ns.Holdings()) do
     local v = ns.Verdict(itemID, holding)
@@ -31,10 +40,23 @@ function ns.AllVerdicts()
     if qa ~= qb then return qa > qb end
     return a.v.item.name < b.v.item.name
   end)
+  memo = { t = GetTime(), list = list, counts = counts, loading = loading }
   return list, counts, loading
 end
 
+-- Bag slots that a cleanup would empty: every stack in your bags that's to be
+-- deleted, vendored, put on the auction house or sent to an alt.
+local LEAVES = { DELETE = true, VENDOR = true, AUCTION = true, ALT = true }
+function ns.SlotsCleanupFrees()
+  local n = 0
+  for _, e in ipairs((ns.AllVerdicts())) do
+    if LEAVES[e.v.key] and e.holding.bags and not e.v.mark then n = n + #(e.holding.bags.slots or {}) end
+  end
+  return n
+end
+
 local chips, rows, header = {}, {}, nil
+local dot, cleanText, cleanSub
 
 local function chip(page, i)
   local b = chips[i]
@@ -42,8 +64,10 @@ local function chip(page, i)
     b = S.Button(page, "", function(self)
       if ns.SearchTerm() then
         searchFilter = searchFilter ~= self.key and self.key or nil
+      elseif BROWSE[self.key] then
+        browsing = self.key
       else
-        ns.db.ui.filter = self.key
+        ns.db.ui.filter, browsing = self.key, nil
       end
       ns.window:Redraw()
     end, 12)
@@ -115,28 +139,67 @@ function tab.Draw(page, width)
     searchFilter = nil
   end
 
-  -- Pick a filter: the saved one, else the first group with something to do.
-  local filter = ns.db.ui.filter
+  -- Pick a filter: a Keep group you clicked, else the saved one, else the first group
+  -- with something to do. Nothing to do and nothing clicked: the tab says so.
+  local filter = browsing
   if not filter or not counts[filter] then
-    filter = nil
-    for _, key in ipairs(ACTION_ORDER) do
-      if counts[key] then filter = key break end
+    browsing = nil
+    filter = ns.db.ui.filter
+    if not filter or BROWSE[filter] or not counts[filter] then
+      filter = nil
+      for _, key in ipairs(ACTION_ORDER) do
+        if counts[key] and not BROWSE[key] then filter = key break end
+      end
     end
   end
+  local clean = not searching and not filter and loading == 0
 
-  -- Verdict chips
-  local shown = {}
-  for i, key in ipairs(ACTION_ORDER) do
-    local b = chip(page, i)
-    local def = ns.VERDICT[key]
-    b.key = key
-    b:SetLabel((counts[key] or 0) .. "  " .. def.label)
-    b.textColor = { def.color[1], def.color[2], def.color[3], 1 }
-    b:SetOn(key == (searching and searchFilter or filter), { def.color[1], def.color[2], def.color[3], 1 })
-    b:SetEnabled(counts[key] ~= nil)
-    shown[#shown + 1] = b
+  -- Verdict chips: only groups with something in them; Keep groups last, after a dot.
+  local shown, n, dotShown = {}, 0, false
+  for _, key in ipairs(ACTION_ORDER) do
+    if counts[key] then
+      if BROWSE[key] and n > 0 and not dotShown and not clean then
+        dotShown = true
+        dot = dot or S.Button(page, "·", nil, 12)
+        dot.plainWhenOff = true
+        dot:Disable()
+        shown[#shown + 1] = dot
+      end
+      n = n + 1
+      local b = chip(page, n)
+      local def = ns.VERDICT[key]
+      b.key = key
+      b:SetLabel(counts[key] .. "  " .. def.label)
+      b.textColor = { def.color[1], def.color[2], def.color[3], 1 }
+      b:SetOn(key == (searching and searchFilter or filter), { def.color[1], def.color[2], def.color[3], 1 })
+      b:Show()
+      shown[#shown + 1] = b
+    end
   end
-  local y = S.Flow(shown, page, width, 0, 0, 4) + 14
+  for i = n + 1, #chips do chips[i]:Hide() end
+  if dot then dot:SetShown(dotShown) end
+
+  local y = 0
+  if clean then
+    cleanText = cleanText or S.Text(page, 14, C.teal)
+    cleanSub = cleanSub or S.Text(page, 12, C.dim)
+    cleanText:ClearAllPoints()
+    cleanText:SetPoint("TOPLEFT", 0, -4)
+    cleanText:SetWidth(width)
+    cleanText:SetText("Your bags are clean.")
+    cleanSub:ClearAllPoints()
+    cleanSub:SetPoint("TOPLEFT", 0, -(4 + cleanText:GetStringHeight() + 6))
+    cleanSub:SetWidth(width)
+    cleanSub:SetText("Nothing to delete, vendor, put on the auction house, send to an alt, or check.")
+    cleanText:Show()
+    cleanSub:Show()
+    y = 4 + cleanText:GetStringHeight() + 6 + cleanSub:GetStringHeight() + 12
+  elseif cleanText then
+    cleanText:Hide()
+    cleanSub:Hide()
+  end
+  -- Flow only places buttons; it starts below the clean message when there is one.
+  y = y + (#shown > 0 and S.Flow(shown, page, width, 0, y, 4) or 0) + 14
 
   -- Group header with its one-click action
   if not header then
@@ -193,7 +256,11 @@ function tab.Draw(page, width)
     header.action.run = function() ns.SellGroup(group) end
     header.action:Show()
   end
-  y = y + 30
+  if clean then
+    header:Hide() -- the clean message says it all
+  else
+    y = y + 30
+  end
 
   -- Rows
   local used = 0

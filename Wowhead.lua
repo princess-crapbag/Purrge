@@ -57,7 +57,7 @@ local function makeBox()
   box.title:SetPoint("RIGHT", box.close, "LEFT", -10, 0)
 
   box.edit = CreateFrame("EditBox", nil, box)
-  box.edit:SetFont(STANDARD_TEXT_FONT, 12, "")
+  box.edit:SetFont(ns.Style.Font(), 12, "")
   box.edit:SetTextColor(unpack(C.text))
   box.edit:SetAutoFocus(false)
   box.edit:SetTextInsets(8, 8, 0, 0)

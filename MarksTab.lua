@@ -130,7 +130,8 @@ function tab.Draw(page, width)
     r.toggle.key = def.key
     r.toggle:SetLabel(on and "On" or "Off")
     r.toggle:SetWidth(tw)
-    r.toggle:SetOn(on)
+    r.toggle.outlineOn = true
+    r.toggle:SetOn(on, C.teal)
     r:Show()
     y = y + ROW_H
   end

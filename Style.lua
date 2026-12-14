@@ -5,7 +5,16 @@ local S = {}
 ns.Style = S
 
 local ROUND = "Interface\\AddOns\\Purrge\\Media\\Round4.tga"
-local FONT = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+-- A smooth sans, not the game's spiky Friz Quadrata: the font EllesmereUI is set to
+-- when it's installed (so Purrge matches the bags), else the game's Arial Narrow.
+local FONT
+function S.Font()
+  if not FONT then
+    local ok, path = pcall(function() return EllesmereUI and EllesmereUI.GetFontPath and EllesmereUI.GetFontPath() end)
+    FONT = (ok and type(path) == "string" and path ~= "") and path or "Fonts\\ARIALN.TTF"
+  end
+  return FONT
+end
 
 S.colors = {
   bg     = { 0.078, 0.094, 0.110, 0.97 },
@@ -47,7 +56,8 @@ end
 
 function S.Text(parent, size, color, layer)
   local fs = parent:CreateFontString(nil, layer or "OVERLAY")
-  fs:SetFont(FONT, size or 13, "")
+  fs:SetFont(S.Font(), size or 13, "")
+  fs:SetSpacing(2) -- room between wrapped lines
   fs:SetTextColor(unpack(color or C.text))
   fs:SetJustifyH("LEFT")
   fs:SetJustifyV("TOP")
@@ -62,7 +72,7 @@ function S.Measure(text, size)
     measure = UIParent:CreateFontString(nil, "OVERLAY")
     measure:Hide()
   end
-  measure:SetFont(FONT, size or 13, "")
+  measure:SetFont(S.Font(), size or 13, "")
   measure:SetText(text)
   local width = measure.GetUnboundedStringWidth and measure:GetUnboundedStringWidth() or measure:GetStringWidth()
   return math.ceil(width)
@@ -92,12 +102,15 @@ function S.Button(parent, label, onClick, size)
     elseif not self:IsEnabled() then
       S.Box(self, C.panel, C.line)
       self.label:SetTextColor(C.dim[1], C.dim[2], C.dim[3], 0.6)
+    elseif self.on and self.outlineOn then
+      S.Box(self, self.hovered and C.hover or C.panel, self.onColor)
+      self.label:SetTextColor(unpack(self.onColor))
     elseif self.on then
       S.Box(self, self.onColor, self.onColor)
       self.label:SetTextColor(0.106, 0.078, 0.031, 1)
     else
       S.Box(self, self.hovered and C.hover or C.panel, self.dashed and C.dim or C.line)
-      self.label:SetTextColor(unpack(self.textColor or C.text))
+      self.label:SetTextColor(unpack(self.textColor or (self.outlineOn and C.dim) or C.text))
     end
   end
   b:SetScript("OnEnter", function(self)

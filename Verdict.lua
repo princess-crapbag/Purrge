@@ -12,8 +12,8 @@ ns.VERDICTS = {
   { key = "OPTIONAL", label = "Optional",     color = { 0.44, 0.71, 1.00 } },
   { key = "CHECK",    label = "Check",        color = { 1.00, 0.62, 0.18 } },
   { key = "CALL",     label = "Your call",    color = { 0.91, 0.83, 0.42 } },
-  { key = "KEPT",     label = "Kept by you",  color = { 0.94, 0.76, 0.29 } },
-  { key = "KEEP",     label = "Keep",         color = { 0.94, 0.76, 0.29 } },
+  { key = "KEPT",     label = "Kept by you",  color = { 0.925, 0.902, 0.847 } },
+  { key = "KEEP",     label = "Keep",         color = { 0.925, 0.902, 0.847 } },
 }
 ns.VERDICT = {}
 for i, v in ipairs(ns.VERDICTS) do v.order = i ns.VERDICT[v.key] = v end
