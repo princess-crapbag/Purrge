@@ -77,6 +77,17 @@ local function questVerdict(itemID, classID, count)
   for _, r in ipairs(rels) do
     if r.how == "starts" then isQuestItem = true end
   end
+  -- Library books: the librarian's quest only shows up when you bring the book.
+  local r1 = rels[1]
+  if r1 and r1.q.book then
+    local fin = Q.Finisher(r1.q)
+    if Q.Status(r1.q) == "done" then
+      return "DELETE", "A library book you've already handed in. A second copy counts for nothing.", rels
+    end
+    local where = fin and fin.name and (" to " .. fin.name .. (fin.area and (" in " .. Q.ZoneName(fin.area)) or "")) or " to your faction's librarian"
+    return "KEEP", "A library book. Hand it in" .. where .. ": every book counts toward the Friend of the Library rewards.", rels, "book"
+  end
+
   if #rels == 0 then
     if isQuestItem and anyAtAll then
       return "DELETE", "Only characters of another race or class can use the quest it's for.", rels
@@ -291,7 +302,7 @@ function ns.Verdict(itemID, holding)
     v.key = "KEPT"
     v.why = mark.note and ('You marked it: "' .. mark.note .. '"') or "You marked it to keep."
     v.mark = mark
-  elseif qKey == "KEEP" and (live == "log" or live == "chain") then
+  elseif qKey == "KEEP" and (live == "log" or live == "chain" or live == "book") then
     v.key, v.why = qKey, qWhy
   elseif ns.Notes[itemID] then
     local note = ns.Notes[itemID]

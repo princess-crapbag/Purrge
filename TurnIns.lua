@@ -175,6 +175,15 @@ function ns.TurnInRoute()
   local ready, notReady = ns.ReadyQuests()
   local held = itemsByQuest()
   local byKey, unplaced = {}, {}
+  -- Library books you carry are ready the moment you reach the librarian.
+  local seen, holdings = {}, ns.Holdings()
+  for _, rq in ipairs(ready) do seen[rq.id] = true end
+  for itemID, b in pairs(Q.BOOKS) do
+    if holdings[itemID] and not seen[b[1]] and not Q.Done(b[1]) then
+      seen[b[1]] = true
+      ready[#ready + 1] = { id = b[1] }
+    end
+  end
   for _, rq in ipairs(ready) do
     local q = Q.Info(rq.id)
     local fin = q and Q.Finisher(q)

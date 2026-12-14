@@ -71,10 +71,68 @@ local function indexQuest(questID)
   end
 end
 
+---------------------------------------------------------------------------
+-- Library books. Each is picked up from a shelf, so QuestieDB ties its quest to the shelf,
+-- not the book. The quest only appears when you bring the book to the librarian.
+-- itemID -> { questID, librarian set }. "lib": Garion Wendell (Stormwind Mage Tower) or
+-- Owen Thadd (Undercity). "trainer": Jennea Cannon or Oran Snakewrithe, beside them.
+---------------------------------------------------------------------------
+
+Q.BOOKS = {
+  [203754] = { 79091, "lib" }, -- Archmage Antonidas: The Unabridged Autobiography
+  [203755] = { 79092, "lib" }, -- Archmage Theocritus' Research Journal
+  [207972] = { 79094, "lib" }, -- The Lessons of Ta'zo
+  [208185] = { 79095, "lib" }, -- The Apothecary's Metaphysical Primer
+  [208800] = { 79097, "lib" }, -- Baxtan: On Destructive Magics
+  [208860] = { 79093, "lib" }, -- Rumi of Gnomeregan: The Collected Works
+  [209843] = { 78124, "lib" }, -- Nar'thalas Almanac, Vol. 74
+  [209844] = { 78127, "lib" }, -- The Dalaran Digest, Vol. 23
+  [209845] = { 78142, "lib" }, -- Bewitchments and Glamours
+  [209846] = { 78143, "lib" }, -- Secrets of the Dreamers
+  [209847] = { 78145, "lib" }, -- Arcanic Systems Manual
+  [209848] = { 78146, "lib" }, -- Goaz Scrolls
+  [209849] = { 78147, "lib" }, -- Crimes Against Anatomy
+  [209850] = { 78148, "lib" }, -- Runes of the Sorcerer-Kings
+  [209851] = { 78149, "lib" }, -- Fury of the Land
+  [210177] = { 79096, "lib" }, -- Ataeric: On Arcane Curiosities
+  [213165] = { 79535, "lib" }, -- Basilisks: Should Petrification be Feared?
+  [215683] = { 79947, "lib" }, -- Geomancy: The Stone-Cold Truth
+  [215815] = { 79948, "lib" }, -- Defensive Magics 101
+  [215816] = { 79949, "lib" }, -- A Web of Lies: Debunking Myths and Legends
+  [215817] = { 79950, "lib" }, -- Demons and You
+  [215820] = { 79951, "lib" }, -- Mummies: A Guide to the Unsavory Undead
+  [215822] = { 79952, "lib" }, -- RwlRwlRwlRwl!
+  [215824] = { 79953, "lib" }, -- A Luddite's Guide to Caring for Your Demonic Pet
+  [220345] = { 81947, "lib" }, -- Sanguine Sorcery
+  [220346] = { 81949, "lib" }, -- Legends of the Tidesages
+  [220347] = { 81951, "lib" }, -- The Liminal and the Arcane
+  [220348] = { 81952, "lib" }, -- Everyday Etiquette
+  [220349] = { 81953, "lib" }, -- Stonewrought Design
+  [220350] = { 81954, "lib" }, -- Venomous Journeys
+  [220352] = { 81955, "lib" }, -- A Mind of Metal
+  [220353] = { 81956, "lib" }, -- Conjurer's Codex
+  [228132] = { 84395, "trainer" }, -- Undead Potatoes
+  [228133] = { 84396, "trainer" }, -- Magma or Lava?
+  [228134] = { 84397, "trainer" }, -- Northern Kalimdor - A Comprehensive Guide
+  [228135] = { 84398, "trainer" }, -- A Study of the Light
+  [228136] = { 84399, "trainer" }, -- Ka-Boom!
+  [228138] = { 84400, "trainer" }, -- The Knight and the Lady
+  [228140] = { 84401, "trainer" }, -- Scourge: Undead Menace or Misunderstood?
+  [228141] = { 84402, "trainer" }, -- Necromancy 101
+}
+local LIBRARIANS = {
+  lib = { Alliance = 211033, Horde = 211022 },
+  trainer = { Alliance = 5497, Horde = 7825 },
+}
+local bookQuest = {}
+for _, b in pairs(Q.BOOKS) do bookQuest[b[1]] = b[2] end
+function Q.IsBook(questID) return bookQuest[questID] ~= nil end
+
 function Q.BuildIndex()
   local ids = safe(lib.Quest.GetAllIds)
   if type(ids) ~= "table" then return end
   index = {}
+  for itemID, b in pairs(Q.BOOKS) do add(itemID, b[1], "needs") end
   local i = 1
   local function step()
     local last = math.min(i + 249, #ids)
@@ -108,6 +166,14 @@ function Q.Info(questID)
     id = questID, name = v[1], reqLevel = v[2] or 0, level = v[3] or 0, races = v[4], classes = v[5],
     zone = v[6], preGroup = v[7], preSingle = v[8], exclusive = v[9], finishedBy = v[10],
   }
+  -- A book goes to your own faction's librarian; QuestieDB files them all under Undercity.
+  local set = bookQuest[questID]
+  if set then
+    q.book = true
+    q.zone = nil
+    local npc = LIBRARIANS[set][UnitFactionGroup("player")]
+    if npc then q.finishedBy = { { npc } } end
+  end
   info[questID] = q
   return q
 end
@@ -261,7 +327,17 @@ function Q.Finisher(q)
   if type(by) == "table" then
     local npcs, objects = by[1], by[2]
     local entity, id
-    if type(npcs) == "table" and npcs[1] then entity, id = lib.Npc, npcs[1]
+    if type(npcs) == "table" and npcs[1] then
+      entity, id = lib.Npc, npcs[1]
+      -- Several can take it in (one per faction): pick the one friendly to you.
+      if npcs[2] then
+        local mine = UnitFactionGroup("player") == "Horde" and "H" or "A"
+        for _, npc in ipairs(npcs) do
+          local f = safe(lib.Npc.GetAll, npc, { "friendlyToFaction" })
+          f = type(f) == "table" and f[1]
+          if f == mine then id = npc break end
+        end
+      end
     elseif type(objects) == "table" and objects[1] then entity, id = lib.Object, objects[1] end
     if entity and id then
       local v = safe(entity.GetAll, id, { "name", "zoneID", "spawns" })
