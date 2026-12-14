@@ -2,7 +2,7 @@
 ## Title: Purrge: Kitties Bag Cleaner
 ## Notes: Says plainly what to keep, sell, send to an alt or delete, and which quest items to bring where you're heading.
 ## Author: Aimee
-## Version: 0.1.0
+## Version: 0.2.0
 ## Category: Bags & Inventory
 ## X-License: All Rights Reserved
 ## X-Curse-Project-ID: 1873276
