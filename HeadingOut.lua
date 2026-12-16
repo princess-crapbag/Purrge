@@ -97,8 +97,30 @@ local function chosen()
   return mine
 end
 
--- Clear route: turn off every place picked.
-function ns.ClearHeadingOut() wipe(chosen()) end
+-- Keep in bags: items that stay in your bags this trip though nothing on it needs them.
+-- { [itemID] = true }, per character. The trip ends, and this empties, when no place is picked.
+function ns.Staying()
+  ns.db.ui.stay = ns.db.ui.stay or {}
+  local all = ns.db.ui.stay
+  local mine = all[ns.CharName()] or {}
+  all[ns.CharName()] = mine
+  if next(mine) and not next(chosen()) then wipe(mine) end
+  return mine
+end
+
+local function toggleStay(itemID)
+  local stay = ns.Staying()
+  stay[itemID] = not stay[itemID] or nil
+  ns.Refresh() -- Bank run's count
+  ns.window:Redraw()
+end
+
+-- Clear route: turn off every place picked, and what you kept in your bags for it.
+function ns.ClearHeadingOut()
+  wipe(chosen())
+  wipe(ns.Staying())
+  ns.Refresh()
+end
 
 -- The places you picked, as a route for the world map. A place only skipped quests
 -- point to stays off it. Dungeons sit on their entrance, picking the entrance in a
@@ -212,7 +234,8 @@ local function placeText(q)
 end
 
 local rowCount
-local function addRow(parent, y, width, e)
+-- stayRow: a row nothing on this trip needs, with Keep in bags instead of Skip for now.
+local function addRow(parent, y, width, e, stayRow)
   rowCount = rowCount + 1
   local r = rows[rowCount]
   if not r then
@@ -250,7 +273,30 @@ local function addRow(parent, y, width, e)
   for _, w in ipairs(r.waits or {}) do w:Hide() end
   r.skips = r.skips or {}
   for _, b in ipairs(r.skips) do b:Hide() end
-  local skipW = S.Measure("Skip for now", 12) + 20
+  local staying = stayRow and ns.Staying()[e.id] or false
+  local skipW = stayRow and math.max(S.Measure("Keep in bags", 12), S.Measure("Keeping", 12)) + 20
+    or S.Measure("Skip for now", 12) + 20
+  if stayRow and not r.stay then
+    r.stay = S.Button(r, "", function(self) toggleStay(self.itemID) end, 12)
+    r.stay.outlineOn = true
+    r.stay.textColor = C.text
+    r.stayLine = S.Text(r, 12, C.teal)
+    r.stayLine:SetText("Staying in your bags this trip")
+  end
+  if r.stay then
+    r.stay:SetShown(stayRow == true)
+    r.stayLine:SetShown(staying)
+  end
+  if stayRow then
+    r.stay.itemID = e.id
+    r.stay:SetLabel(staying and "Keeping" or "Keep in bags")
+    r.stay:SetWidth(skipW)
+    r.stay:SetOn(staying, C.teal)
+    r.stay.tip = staying and "Staying in your bags this trip. Click to let it go in the bank."
+      or "Leaves this out when you bank the rest, and out of Bank run, until you clear the route."
+    r.stay:ClearAllPoints()
+    r.stay:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -24)
+  end
   local qy, seen, n = 28, {}, 0
   for _, rel in ipairs(e.quests) do
     if not seen[rel.q.name] then
@@ -264,14 +310,14 @@ local function addRow(parent, y, width, e)
       local skip = r.skips[n]
       if not skip then
         skip = S.Button(r, "Skip for now", function(self) ns.SkipQuest(self.questName, self.rels) end, 12)
-        skip.tip = "Not doing this quest this run: its items leave this trip until you bring it back."
+        skip.tip = "Not doing this quest this trip. Its items can go in the bank."
         r.skips[n] = skip
       end
       skip.questName, skip.rels = rel.q.name, e.quests
       skip:SetWidth(skipW)
       skip:ClearAllPoints()
       skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(qy - 4))
-      skip:Show()
+      skip:SetShown(not stayRow)
       local lh = line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
       qy = qy + math.max(lh, 18) + 8
       -- What's left before you can hand it in, so you know before you set out.
@@ -303,7 +349,13 @@ local function addRow(parent, y, width, e)
     local list = {}
     for name in pairs(names) do list[#list + 1] = name end
     table.sort(list)
-    qy = qy + line:Set(nil, "Skipped for now", table.concat(list, ", "), false, width) + 6
+    qy = qy + math.max(line:Set(nil, "Skipped for now", table.concat(list, ", "), false, stayRow and width - skipW - 10 or width), stayRow and 18 or 0) + 6
+  end
+  if staying then
+    r.stayLine:ClearAllPoints()
+    r.stayLine:SetPoint("TOPLEFT", 0, -(qy - 4))
+    r.stayLine:SetWidth(width - skipW - 10)
+    qy = qy + r.stayLine:GetStringHeight() + 4
   end
   local h = qy + 2
   r:SetHeight(h)
@@ -424,7 +476,9 @@ function tab.Draw(page, width)
   -- comes back with its quests when you bring them back.
   local anyAt = {}
   for _, e in ipairs(items) do for area in pairs(e.allPlaces) do anyAt[area] = true end end
-  for area in pairs(set) do if not anyAt[area] then set[area] = nil end end
+  if Q.ready then -- before that, nothing is known yet, so nothing is forgotten
+    for area in pairs(set) do if not anyAt[area] then set[area] = nil end end
+  end
   local near = {}
   for area in pairs(set) do
     for _, n in ipairs(Q.Neighbors(area)) do
@@ -600,29 +654,36 @@ function tab.Draw(page, width)
       action = "Take these out", where = "bank" },
     { list = onWay, title = "On the way", color = C.teal, empty = "No other quest items are for places next door." },
     { list = canBank, title = "Not needed this trip: these could go in the bank", color = C.grey, empty = "Every quest item in your bags is useful on this trip.",
-      action = "Put these in the bank", where = "bags" },
+      action = "Put these in the bank", where = "bags", stayRow = true },
   }
+  local stay = ns.Staying()
   for i, d in ipairs(defs) do
     local s = section(page, i)
     s:ClearAllPoints()
     s:SetPoint("TOPLEFT", 0, -y)
     s:SetWidth(width)
     S.Box(s, C.panel, C.line)
-    s.title:SetText(d.title .. " · " .. #d.list)
+    -- What the button moves: all of them, less the ones you're keeping in your bags.
+    local movers = d.list
+    if d.stayRow then
+      movers = {}
+      for _, e in ipairs(d.list) do if not stay[e.id] then movers[#movers + 1] = e end end
+    end
+    s.title:SetText(d.title .. " · " .. #movers)
     s.title:SetTextColor(unpack(d.color))
     s.action:Hide()
     s.title:ClearAllPoints()
     s.title:SetPoint("TOPLEFT", 12, -10)
-    if d.action and #d.list > 0 then
+    if d.action and #movers > 0 then
       s.title:SetPoint("RIGHT", s.action, "LEFT", -10, 0)
     else
       s.title:SetPoint("RIGHT", s, "RIGHT", -12, 0)
     end
-    if d.action and #d.list > 0 then
+    if d.action and #movers > 0 then
       s.action.plainWhenOff = true
-      s.action:SetLabel(ns.bankOpen and d.action or "Open your bank to move these")
+      s.action:SetLabel(ns.bankOpen and (d.stayRow and ("Put " .. #movers .. " in the bank") or d.action) or "Open your bank to move these")
       s.action:SetEnabled(ns.bankOpen == true)
-      local list, where = d.list, d.where
+      local list, where = movers, d.where
       s.action.run = function() ns.MoveSlots(slotsOf(list, where)) end
       s.action:Show()
     end
@@ -637,7 +698,7 @@ function tab.Draw(page, width)
     else
       s.empty:Hide()
       for _, e in ipairs(d.list) do
-        inner = inner + addRow(s, inner, width - 24, e)
+        inner = inner + addRow(s, inner, width - 24, e, d.stayRow)
       end
       inner = inner + 6
     end

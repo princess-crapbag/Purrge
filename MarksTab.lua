@@ -78,7 +78,56 @@ local function pickLabel(pick)
 end
 
 function tab.Draw(page, width)
-  local y = 0
+  -- Mailing: the auction alt, always here. Clean up's picker hides with its group.
+  local mail = page.mailing
+  if not mail then
+    mail = CreateFrame("Frame", nil, page)
+    mail.head = S.Text(mail, 14)
+    mail.head:SetPoint("TOPLEFT")
+    mail.head:SetText("Mailing")
+    mail.line = mail:CreateTexture(nil, "ARTWORK")
+    mail.line:SetColorTexture(unpack(C.line))
+    mail.line:SetHeight(1)
+    mail.label = S.Text(mail, 13)
+    mail.label:SetText("Auction alt")
+    mail.hint = S.Text(mail, 12, C.dim)
+    mail.hint:SetText("The character you mail things to for selling. Saved for all your characters.")
+    mail.pick = S.Button(mail, "", function(self) ns.OpenAltPicker(self) end, 12)
+    mail.pick.chev = mail.pick:CreateTexture(nil, "OVERLAY")
+    mail.pick.chev:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
+    mail.pick.chev:SetSize(10, 10)
+    mail.pick.chev:SetRotation(-math.pi / 2)
+    mail.pick.chev:SetVertexColor(unpack(C.dim))
+    mail.pick.chev:SetPoint("RIGHT", -8, 0)
+    page.mailing = mail
+  end
+  mail:ClearAllPoints()
+  mail:SetPoint("TOPLEFT")
+  mail:SetWidth(width)
+  local my = mail.head:GetStringHeight() + 6
+  mail.line:ClearAllPoints()
+  mail.line:SetPoint("TOPLEFT", 0, -my)
+  mail.line:SetPoint("TOPRIGHT", 0, -my)
+  my = my + 7
+  local altText = ns.db.ui.auctionAlt or "Pick an auction alt"
+  mail.pick:SetLabel(altText)
+  mail.pick:SetWidth(10 + S.Measure(altText, 12) + 6 + 10 + 8)
+  mail.pick.label:ClearAllPoints()
+  mail.pick.label:SetPoint("LEFT", 10, 0)
+  mail.pick:ClearAllPoints()
+  mail.pick:SetPoint("TOPRIGHT", 0, -my)
+  local mailW = width - mail.pick:GetWidth() - 12
+  mail.label:ClearAllPoints()
+  mail.label:SetPoint("TOPLEFT", 0, -my)
+  mail.label:SetWidth(mailW)
+  mail.hint:ClearAllPoints()
+  mail.hint:SetPoint("TOPLEFT", 0, -(my + mail.label:GetStringHeight() + 2))
+  mail.hint:SetWidth(mailW)
+  my = my + math.max(mail.pick:GetHeight(), mail.label:GetStringHeight() + 2 + mail.hint:GetStringHeight())
+  mail:SetHeight(my)
+  mail:Show()
+
+  local y = my + 20
   if not intro then
     marksHead = S.Text(page, 14)
     marksHead:SetText("Bag marks")

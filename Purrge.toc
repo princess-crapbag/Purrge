@@ -36,6 +36,7 @@ Marks.lua
 MarkPicker.lua
 Categories.lua
 BankRun.lua
+Mail.lua
 Wowhead.lua
 Tooltip.lua
 Launcher.lua

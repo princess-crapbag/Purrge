@@ -95,7 +95,8 @@ function ns.CharName() return UnitName("player") end
 -- whole account. Nil when none is picked, or when you're playing it.
 function ns.AuctionAlt()
   local name = ns.db and ns.db.ui and ns.db.ui.auctionAlt
-  if name and name ~= ns.CharName() then return name end
+  -- A typed name can have a last name too ("Chasing Aimee"); yours is its first word.
+  if name and name:match("^%S+") ~= ns.CharName() then return name end
 end
 function ns.SetAuctionAlt(name)
   ns.db.ui.auctionAlt = name
@@ -121,6 +122,9 @@ local function updateCharacter()
   local _, _, raceID = UnitRace("player")
   me.class, me.classID, me.raceID = classFile, classID, raceID
   me.level = UnitLevel("player")
+  -- Forever's last name, which mail needs. The game gives it as UnitName's second value.
+  local _, surname = UnitName("player")
+  if type(surname) == "string" and surname ~= "" then me.surname = surname end
   me.faction = UnitFactionGroup("player")
   me.bags = me.bags or {}
   me.bank = me.bank or {}

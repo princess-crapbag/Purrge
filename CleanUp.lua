@@ -578,7 +578,7 @@ function ns.OpenAltPicker(anchor)
   for _, it in ipairs(items) do w = math.max(w, 10 + S.Measure(it.text, 12) + 16 + S.Measure(it.note, 12) + 10) end
   w = math.max(w, 10 + S.Measure("No auction alt", 12) + 10)
   w = math.max(w, 10 + S.Measure("Type a name…", 12) + 16 + S.Measure("other account", 12) + 10)
-  local hintText = "Characters on this WoW account show here once they've logged in with Purrge. For one on another account, type its name."
+  local hintText = "Characters on this WoW account show here once they've logged in with Purrge. For one on another account, type its first and last name."
   w = math.max(w, 200)
 
   local y = 4
@@ -630,14 +630,16 @@ function ns.OpenAltPicker(anchor)
     edit:SetFont(S.Font(), 12, "")
     edit:SetTextColor(unpack(C.text))
     edit:SetAutoFocus(false)
-    edit:SetMaxLetters(12) -- the longest character name the game allows
+    edit:SetMaxLetters(32) -- room for a first and last name
     edit:SetScript("OnEnterPressed", function(self)
-      local name = (self:GetText() or ""):gsub("%s", "")
+      -- "chasing  aimee" -> "Chasing Aimee": mail needs the last name too.
+      local words = {}
+      for word in (self:GetText() or ""):gmatch("%S+") do
+        words[#words + 1] = word:sub(1, 1):upper() .. word:sub(2):lower()
+      end
       self:ClearFocus()
       altMenu:Hide()
-      if name ~= "" then
-        ns.SetAuctionAlt(name:sub(1, 1):upper() .. name:sub(2):lower())
-      end
+      if #words > 0 then ns.SetAuctionAlt(table.concat(words, " ")) end
     end)
     edit:SetScript("OnEscapePressed", function(self) self:ClearFocus() altMenu:Hide() end)
     box.edit = edit

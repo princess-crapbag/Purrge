@@ -24,6 +24,7 @@ local CARRIED_TRADE = { [2] = true, [3] = true }
 -- Why an item in your bags can wait in the bank, or nil if it can't.
 function ns.BankRunReason(itemID, holding)
   if not (holding and holding.bags) then return nil end
+  if ns.Staying()[itemID] then return nil end -- Keep in bags, from Heading out
   local v = ns.Verdict(itemID, holding)
   if not v then return nil end
   -- Something to get rid of isn't banked, and anything a quest in your log needs stays.
