@@ -19,6 +19,9 @@ local function addLine(tooltip, itemID)
   local r, g, b = def.color[1], def.color[2], def.color[3]
   tooltip:AddLine(" ")
   tooltip:AddLine(def.label .. ": " .. v.why, r, g, b, true)
+  -- How many wait in your bank, from the last time you opened it; skipped while it's open.
+  local inBank = not ns.bankOpen and ns.BankCount and ns.BankCount(itemID)
+  if inBank then tooltip:AddLine("In your bank: " .. inBank, 0.50, 0.84, 0.76) end
   -- For a live quest item, say where it goes.
   if v.live and v.rels and v.rels[1] then
     for _, rel in ipairs(v.rels) do

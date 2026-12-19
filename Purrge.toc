@@ -27,6 +27,7 @@ Window.lua
 CleanUp.lua
 HeadingOut.lua
 TurnIns.lua
+BankTab.lua
 Flights.lua
 RouteMap.lua
 RouteMap.xml
