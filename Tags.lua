@@ -98,6 +98,7 @@ ns.ItemTags[284869] = ns.ItemTags[284869] or { "Class" }
 -- secret gives something Purrge can see, the reward that means you've finished.
 -- Sources: KeepOrToss's known uses, ItemTree, ForeverDungeonJournal, ForeverDB and the
 -- conquestcapped, blazingboost, kami-labs and Icy Veins guides (2026-12-14).
+-- Added 2026-12-19: Quel'Shalla, Wit's Edge and the Witherbark gong (Wowhead, Icy Veins, Warcraft Wiki).
 ---------------------------------------------------------------------------
 
 -- Dawn Waker was solved on 2026-12-10 (Eluvi'tor). Guides don't say which items the
@@ -158,6 +159,15 @@ ns.Secrets = {
     doneKey = "SELL", doneWhy = "you have the Coldflame Saber, so this is spare." },
   [273637] = { "Coldflame Saber secret", "Mages turn it into the Coldflame Saber with a Scroll of the Saber.", done = { 276631 },
     doneKey = "SELL", doneWhy = "you have the Coldflame Saber, so this is spare." },
+  [277504] = { "Wit's Edge secret", "Mages: use it on a Witchblade (Darkmaster Gandling in Scholomance) to make Wit's Edge.", done = { 276632 },
+    doneKey = "SELL", doneWhy = "you have Wit's Edge, so this is spare." },
+  -- Other casters wear the Witchblade too, so it's never more than your call.
+  [13964]  = { "Wit's Edge secret", "Mages can turn it into Wit's Edge with a Scroll of Wit. On anyone else it's just a caster sword, so it's your call.",
+    key = "CALL", done = { 276632 }, doneKey = "CALL", doneWhy = "you have Wit's Edge, so keep this only if someone still wears it." },
+  -- Found 2026-12-17 and nobody has finished it yet, so there's no reward check: always keep.
+  [269027] = { "Quel'Shalla secret", "Equip it and talk to Maerion Thaelemaches, near Dae'gun in Mount Hyjal. His quests upgrade it to Quel'Shalla, with a fight against Umbrinoth in Barrow Deeps. Keep it." },
+  [216483] = { "Witherbark gong secret", "Strike the gong at the back of the Witherbark cave in Arathi Highlands to call the Witherbark Goliath, a level 35 elite. Let it go if you don't want the fight.",
+    key = "CALL" },
   [278051] = { "Silver of the Waves secret", "Take it to Khara Deepwater in Loch Modan.", done = { 281256 },
     doneKey = "DELETE", doneWhy = "you have the Repurposed Hair Band, so you're done with it." },
   [279537] = { "Malignant Root secret", "Trade them to Rethiel the Greenwarden in the Wetlands for the Malignant Root ring.", done = { 282283 },
