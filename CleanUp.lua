@@ -101,7 +101,7 @@ local function row(page, i)
   r.delete.textColor = { 1.00, 0.55, 0.50, 1 }
   -- Mark: shows the item's mark in the bags; click to pick another.
   r.mark = S.Button(r, "Mark", function(self) ns.OpenMarkPicker(self, self.itemID, self.itemName) end, 12)
-  r.mark.tip = "Pick the mark this item shows in your bags, on all your characters."
+  r.mark.tip = "Pick the mark this item shows in your bags, on all your characters, or the quest this character needs it for."
   r.mark.icon = r.mark:CreateTexture(nil, "OVERLAY")
   r.mark.icon:SetSize(12, 12)
   r.mark.icon:SetPoint("LEFT", 10, 0)

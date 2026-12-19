@@ -63,7 +63,7 @@ end
 ---------------------------------------------------------------------------
 
 local function wanted(itemID, holding, isAlt)
-  if refused[itemID] or ns.KeepMark(itemID) then return false end
+  if refused[itemID] or ns.KeepMark(itemID) or ns.QuestFor(itemID) then return false end
   local pick = ns.MarkPicks()[itemID]
   if pick then return pick.kind == "alt" or (isAlt and pick.kind == "auction") or false end
   if not (isAlt and holding) then return false end

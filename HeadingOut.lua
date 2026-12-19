@@ -53,6 +53,13 @@ local function tidySkips()
   end
 end
 
+-- Where a quest link points: a tag of your own says so itself.
+local function placesOf(rel) return rel.places or Q.PlacesNow(rel.q) end
+
+-- What's left before a quest can be handed in. Not said for a tag: you're bringing the
+-- item to do the quest, so of course it isn't finished.
+local function waitingOn(rel) return not rel.tagged and Q.Waiting(rel.q.id) or nil end
+
 -- Quest items this character holds that a quest still wants:
 -- { id, v, holding, places = {area=true}, placeList, quests = {rel...}, skipped = {rel...}, active, allPlaces }
 -- quests and places leave out skipped quests; allPlaces counts them too.
@@ -67,13 +74,13 @@ function ns.PendingQuestItems()
       for _, r in ipairs(v.rels) do
         local st = Q.Status(r.q)
         if st == "log" or st == "open" then
-          for _, area in ipairs(Q.PlacesNow(r.q)) do e.allPlaces[area] = true end
+          for _, area in ipairs(placesOf(r)) do e.allPlaces[area] = true end
           if skips[r.q.name] then
             e.skipped[#e.skipped + 1] = r
           else
             e.quests[#e.quests + 1] = r
             if st == "log" then e.active = true end
-            for _, area in ipairs(Q.PlacesNow(r.q)) do
+            for _, area in ipairs(placesOf(r)) do
               if not e.places[area] then
                 e.places[area] = true
                 e.placeList[#e.placeList + 1] = area
@@ -95,6 +102,20 @@ local function chosen()
   local mine = all[ns.CharName()] or {}
   all[ns.CharName()] = mine
   return mine
+end
+
+-- Whether the trip you picked needs a tagged item: true, false, or nil when there's no trip
+-- or the quest's place is next door to one you picked.
+function ns.TripNeeds(rel)
+  local set = chosen()
+  if not next(set) then return nil end
+  if ns.Skips()[rel.q.name] then return false end
+  for _, area in ipairs(rel.places) do if set[area] then return true end end
+  for _, area in ipairs(rel.places) do
+    for _, n in ipairs(Q.Neighbors(area)) do if set[n] then return nil end end
+  end
+  if #rel.places == 0 then return nil end
+  return false
 end
 
 -- Keep in bags: items that stay in your bags this trip though nothing on it needs them.
@@ -132,7 +153,7 @@ function ns.HeadingOutRoute()
   local byArea, byKey = {}, {}
   for _, e in ipairs(ns.PendingQuestItems()) do
     for _, rel in ipairs(e.quests) do
-      for _, area in ipairs(Q.PlacesNow(rel.q)) do
+      for _, area in ipairs(placesOf(rel)) do
         if set[area] then
           local fin = Q.Finisher(rel.q)
           local person = Q.InLog(rel.q.id) and fin and fin.area == area and fin.x and fin.name
@@ -155,7 +176,7 @@ function ns.HeadingOutRoute()
           end
           if not stop.seenQ[rel.q.name] then
             stop.seenQ[rel.q.name] = true
-            stop.quests[#stop.quests + 1] = { name = rel.q.name, waiting = Q.Waiting(rel.q.id) }
+            stop.quests[#stop.quests + 1] = { name = rel.q.name, waiting = waitingOn(rel) }
           end
         end
       end
@@ -198,6 +219,7 @@ local function chip(page, i)
       local set = chosen()
       set[self.area] = (not set[self.area]) or nil
       ns.window:Redraw()
+      ns.Refresh() -- Bank run follows the trip for items you tagged for a quest
     end, 12)
     chips[i] = b
   end
@@ -318,12 +340,12 @@ local function addRow(parent, y, width, e, stayRow)
       skip:ClearAllPoints()
       skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(qy - 4))
       skip:SetShown(not stayRow)
-      local lh = line:Set(rel.q.id, rel.q.name, (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
+      local lh = line:Set(rel.q.id, rel.q.name, (rel.tagged and "you tagged it for this · " or "") .. (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
       qy = qy + math.max(lh, 18) + 8
       -- What's left before you can hand it in, so you know before you set out.
       r.waits = r.waits or {}
       local wait = r.waits[n]
-      local waiting = inLog and Q.Waiting(rel.q.id)
+      local waiting = inLog and waitingOn(rel)
       if waiting then
         if not wait then wait = S.Text(r, 12, C.orange) r.waits[n] = wait end
         wait:ClearAllPoints()
@@ -462,7 +484,7 @@ function tab.Draw(page, width)
   local notReady, waits = {}, {}
   for _, e in ipairs(items) do
     for _, rel in ipairs(e.quests) do
-      local why = Q.Status(rel.q) == "log" and Q.Waiting(rel.q.id)
+      local why = Q.Status(rel.q) == "log" and waitingOn(rel)
       if why then
         waits[rel.q.name] = waits[rel.q.name] or { why = why, rels = e.quests }
         for _, area in ipairs(Q.PlacesNow(rel.q)) do

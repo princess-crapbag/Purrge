@@ -72,23 +72,33 @@ function ns.OpenMarkPicker(anchor, itemID, itemName)
   if picker:IsShown() and picker.itemID == itemID then picker:Hide() return end
   picker.itemID = itemID
 
-  local pick = ns.MarkPicks()[itemID]
+  local tag = ns.QuestFor(itemID)
+  local pick = not tag and ns.MarkPicks()[itemID] or nil
+  -- Any other choice ends the quest tag.
+  local function setMark(kind, variant)
+    if tag then ns.SetQuestFor(itemID, nil) end
+    ns.SetMarkPick(itemID, itemName, kind, variant)
+  end
   local options = {}
   local autoKind, autoVariant = ns.AutoMark(itemID)
   local autoTex, autoColor
   if autoKind then autoTex, autoColor = ns.MarkLook(autoKind, autoVariant) end
-  options[#options + 1] = { label = "Automatic", note = autoText(itemID), tex = autoTex, color = autoColor,
-    selected = pick == nil, run = function() ns.SetMarkPick(itemID, itemName, nil) end }
+  options[#options + 1] = { label = "Automatic", note = not tag and autoText(itemID) or nil, tex = not tag and autoTex or nil, color = autoColor,
+    selected = pick == nil and not tag, run = function() setMark(nil) end }
   options[#options + 1] = { sep = true }
   for _, c in ipairs(ns.MARK_CHOICES) do
     local tex, color = ns.MarkLook(c[1], c[2])
     options[#options + 1] = { label = c[3], tex = tex, color = color,
       selected = pick ~= nil and pick.kind == c[1] and pick.variant == c[2],
-      run = function() ns.SetMarkPick(itemID, itemName, c[1], c[2]) end }
+      run = function() setMark(c[1], c[2]) end }
   end
   options[#options + 1] = { sep = true }
+  local tagTex, tagColor = ns.MarkLook("notstarted")
+  options[#options + 1] = { label = "For a quest…", note = tag and tag.q.name or nil, tex = tagTex, color = tagColor,
+    selected = tag ~= nil, run = function() ns.OpenQuestPicker(anchor, itemID) end }
+  options[#options + 1] = { sep = true }
   options[#options + 1] = { label = "No mark", selected = pick ~= nil and pick.kind == "none",
-    run = function() ns.SetMarkPick(itemID, itemName, "none") end }
+    run = function() setMark("none") end }
 
   -- As wide as the longest row, measured.
   local width = 0

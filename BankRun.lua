@@ -27,6 +27,8 @@ function ns.BankRunReason(itemID, holding)
   if ns.Staying()[itemID] then return nil end -- Keep in bags, from Heading out
   local v = ns.Verdict(itemID, holding)
   if not v then return nil end
+  -- Tagged for a quest: it waits in the bank only when you've picked a trip that isn't for it.
+  if v.tagged then return ns.TripNeeds(v.tagged) == false and "quest" or nil end
   -- Something to get rid of isn't banked, and anything a quest in your log needs stays.
   if v.key == "DELETE" or v.key == "VENDOR" or v.key == "AUCTION" then return nil end
   if v.live == "log" or v.live == "chain" then return nil end
@@ -62,7 +64,12 @@ function ns.TakeOutItems()
   for itemID, holding in pairs(ns.Holdings()) do
     if holding.bank then
       local v = ns.Verdict(itemID, holding)
-      local reason = v and ((v.live == "log" or v.live == "chain") and "quest" or (v.key == "ALT" and "alt")) or nil
+      local reason
+      if v and v.tagged then
+        reason = ns.TripNeeds(v.tagged) and "quest" or nil
+      else
+        reason = v and ((v.live == "log" or v.live == "chain") and "quest" or (v.key == "ALT" and "alt")) or nil
+      end
       if reason then out[#out + 1] = { id = itemID, holding = holding, reason = reason } end
     end
   end
@@ -196,9 +203,9 @@ end
 local function putTip()
   local t, n = trips.put, litCount(trips.put)
   if t.count == 0 then
-    return "Nothing in your bags needs to wait in the bank right now: no library books, crafting materials or items for quests you haven't started."
+    return "Nothing in your bags needs to wait in the bank right now: no library books, crafting materials or items for quests you haven't started or aren't heading to."
   end
-  local lines = n .. (n == 1 and " item" or " items") .. " in your bags can wait in the bank: library books, crafting materials and items for quests you haven't started."
+  local lines = n .. (n == 1 and " item" or " items") .. " in your bags can wait in the bank: library books, crafting materials and items for quests you haven't started or aren't heading to."
   if not t.active then return lines .. "\n|cfff0c14bClick:|r light them up." end
   return lines
     .. (ns.bankOpen and "\n|cfff0c14bClick:|r put them all in." or "\nOpen your bank to put them in.")
@@ -224,7 +231,7 @@ local function takeTip()
     end
   end
   local lines = n .. (n == 1 and " item" or " items") .. " in your bank are worth taking with you:"
-  if quest > 0 then lines = lines .. "\n· " .. quest .. " for quests in your log" end
+  if quest > 0 then lines = lines .. "\n· " .. quest .. " for your quests" end
   if alt > 0 then lines = lines .. "\n· " .. alt .. " to mail to an alt" end
   if not t.active then return lines .. "\n|cfff0c14bClick:|r light them up." end
   return lines .. "\n|cfff0c14bClick:|r move them all to your bags."

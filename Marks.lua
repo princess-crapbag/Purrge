@@ -130,7 +130,7 @@ function ns.QuestState(v)
   for _, r in ipairs(v.rels or {}) do
     if Q.Status(r.q) == "log" then
       inLog = true
-      if r.how ~= "starts" and Q.Ready(r.q.id) then ready = true end
+      if r.how ~= "starts" and r.how ~= "tagged" and Q.Ready(r.q.id) then ready = true end
     end
   end
   if ready then return "turnin" end
@@ -146,6 +146,7 @@ function ns.MarkKind(itemID, holding)
   if not v then return nil end
   local state = ns.QuestState(v)
   if state then return state end
+  if v.tagged then return "notstarted" end -- for a quest you haven't picked up
   local isQuestItem = v.item and v.item.classID == 12
   local notStarted = false
   for _, r in ipairs(v.rels or {}) do
@@ -191,7 +192,7 @@ end
 function ns.MarkForItem(itemID)
   if not itemID then return nil end
   local pick = ns.MarkPicks()[itemID]
-  if pick then
+  if pick and not ns.QuestFor(itemID) then -- a quest tag comes first while it lasts
     if pick.kind == "none" or not byKey[pick.kind] then return nil end
     return pick.kind, ns.MarkLook(pick.kind, pick.variant)
   end

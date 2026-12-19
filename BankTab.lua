@@ -17,7 +17,7 @@ local KINDS = {
 local KIND_ORDER = {}
 for i, k in ipairs(KINDS) do KIND_ORDER[k[1]] = i end
 
-local ROW_H, ICON = 22, 16
+local ROW_H, MARK_ROW_H, ICON = 22, 29, 16 -- taller when rows have a Mark button
 local whose -- the character shown; nil is the one you're playing
 local menu, catcher
 
@@ -110,7 +110,6 @@ local function row(page, i)
   local r = page.bankRows[i]
   if r then return r end
   r = CreateFrame("Button", nil, page)
-  r:SetHeight(ROW_H)
   r.hl = S.Rounded(r, "BACKGROUND")
   r.hl:SetPoint("TOPLEFT", -6, 0)
   r.hl:SetPoint("BOTTOMRIGHT", 6, 0)
@@ -136,6 +135,16 @@ local function row(page, i)
     self.hl:Hide()
     GameTooltip:Hide()
   end)
+  -- Mark, as in Clean up: the bag mark, or the quest it's for.
+  r.mark = S.Button(r, "Mark", function(self) ns.OpenMarkPicker(self, self.itemID, self.itemName) end, 12)
+  r.mark.tip = "Pick the mark this item shows in your bags, on all your characters, or the quest this character needs it for."
+  r.mark.icon = r.mark:CreateTexture(nil, "OVERLAY")
+  r.mark.icon:SetSize(12, 12)
+  r.mark.icon:SetPoint("LEFT", 10, 0)
+  r.mark.label:ClearAllPoints()
+  r.mark.label:SetPoint("LEFT", r.mark.icon, "RIGHT", 6, 0)
+  r.mark:SetWidth(10 + 12 + 6 + S.Measure("Mark", 12) + 10)
+  r.mark:SetPoint("RIGHT")
   page.bankRows[i] = r
   return r
 end
@@ -243,6 +252,8 @@ function tab.Draw(page, width)
     end
   end
 
+  local rowH = mine and MARK_ROW_H or ROW_H
+  local markW = mine and (10 + 12 + 6 + S.Measure("Mark", 12) + 10 + 12) or 0
   local n, heads = 0, 0
   for _, k in ipairs(order) do
     local list = groups[k]
@@ -263,25 +274,36 @@ function tab.Draw(page, width)
       r.itemID = it.id
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", 0, -y)
-      r:SetWidth(width)
+      r:SetSize(width, rowH)
+      r.mark:SetShown(mine)
+      if mine then
+        r.mark.itemID, r.mark.itemName = it.id, it.name
+        local _, tex, color = ns.MarkForItem(it.id)
+        r.mark.icon:SetShown(tex ~= nil)
+        if tex then
+          local c = color or { 1, 1, 1 }
+          r.mark.icon:SetTexture(tex)
+          r.mark.icon:SetVertexColor(c[1], c[2], c[3], 1)
+        end
+      end
       if it.icon then r.icon:SetTexture(it.icon) r.icon:Show() else r.icon:Hide() end
       local def = it.v and ns.VERDICT[it.v.key]
       r.verdict:ClearAllPoints()
-      r.verdict:SetPoint("RIGHT")
+      r.verdict:SetPoint("RIGHT", -markW, 0)
       r.verdict:SetWidth(verdictW)
       r.verdict:SetText(def and def.label or "")
       if def then r.verdict:SetTextColor(def.color[1], def.color[2], def.color[3], 1) end
       r.count:ClearAllPoints()
-      r.count:SetPoint("RIGHT", -(verdictW > 0 and verdictW + 16 or 0), 0)
+      r.count:SetPoint("RIGHT", -markW - (verdictW > 0 and verdictW + 16 or 0), 0)
       r.count:SetWidth(countW)
       r.count:SetText(it.count > 1 and ("×" .. it.count) or "")
       r.name:ClearAllPoints()
       r.name:SetPoint("LEFT", ICON + 8, 0)
-      r.name:SetWidth(width - ICON - 8 - 12 - countW - (verdictW > 0 and verdictW + 16 or 0))
+      r.name:SetWidth(width - markW - ICON - 8 - 12 - countW - (verdictW > 0 and verdictW + 16 or 0))
       r.name:SetText(ns.Hi(it.name))
       r.name:SetTextColor(unpack(S.QualityColor(it.quality)))
       r:Show()
-      y = y + ROW_H
+      y = y + rowH
     end
     y = y + 8
   end

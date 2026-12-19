@@ -535,13 +535,21 @@ function ns.Verdict(itemID, holding)
   local v = { item = item, count = count }
   local mark = ns.KeepMark(itemID)
   local qKey, qWhy, rels, live = questVerdict(itemID, classID, count)
+  -- Your own tag says which quest it's for; Purrge's guesses don't count then.
+  local tag = ns.QuestFor(itemID)
+  if tag then
+    v.tagged = tag
+    live = Q.Status(tag.q) == "log" and "log" or "tag"
+    qKey, qWhy, rels = "KEEP", "You tagged it for " .. tag.q.name .. (live == "log" and ", which is in your quest log." or ", which you haven't started."), { tag }
+  end
   v.rels, v.live = rels or {}, live
 
   if mark then
     v.key = "KEPT"
     v.why = mark.note and ('You marked it: "' .. mark.note .. '"') or "You marked it to keep."
+    if tag then v.why = v.why .. " You also tagged it for " .. tag.q.name .. "." end
     v.mark = mark
-  elseif qKey == "KEEP" and (live == "log" or live == "chain" or live == "book") then
+  elseif qKey == "KEEP" and (tag or live == "log" or live == "chain" or live == "book") then
     v.key, v.why = qKey, qWhy
   elseif ns.Secrets[itemID] then
     v.key, v.why = ns.SecretVerdict(itemID)

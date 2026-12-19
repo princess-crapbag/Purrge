@@ -35,6 +35,7 @@ MarksTab.lua
 Actions.lua
 Marks.lua
 MarkPicker.lua
+ForQuest.lua
 Categories.lua
 BankRun.lua
 Mail.lua

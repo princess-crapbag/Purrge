@@ -327,6 +327,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     readProfessions()
     ns.Refresh()
   elseif event == "QUEST_LOG_UPDATE" or event == "QUEST_TURNED_IN" or event == "QUEST_ACCEPTED" or event == "QUEST_REMOVED" then
+    if event == "QUEST_TURNED_IN" or event == "QUEST_REMOVED" then ns.EndQuestFor(arg1) end
     ns.Quests.ClearStatus()
     ns.Refresh()
   elseif event == "GET_ITEM_INFO_RECEIVED" then
