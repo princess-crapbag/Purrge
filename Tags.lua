@@ -38,6 +38,11 @@ ns.ItemTags = {
   [280612] = { "Fun" },                -- Night Watchman's Torch
   [286732] = { "Profession" },         -- Shiny Silver Coin: Fishing
   [273128] = { "Profession" },         -- Maker's Spark: Enchanting
+  -- Taldramir: the six vessels and the rare reagent each one needs.
+  [266144] = { "Profession" }, [266145] = { "Profession" }, [266146] = { "Profession" },
+  [266147] = { "Profession" }, [266149] = { "Profession" }, [266150] = { "Profession" },
+  [266138] = { "Profession" }, [266139] = { "Profession" }, [266140] = { "Profession" },
+  [266141] = { "Profession" }, [266142] = { "Profession" }, [266143] = { "Profession" },
 }
 
 -- Tags for the keys and quest items in Notes.lua.
@@ -98,6 +103,7 @@ ns.ItemTags[284869] = ns.ItemTags[284869] or { "Class" }
 -- secret gives something Purrge can see, the reward that means you've finished.
 -- Sources: KeepOrToss's known uses, ItemTree, ForeverDungeonJournal, ForeverDB and the
 -- conquestcapped, blazingboost, kami-labs and Icy Veins guides (2026-12-14).
+-- Added 2026-12-21: Taldramir (Zockify and Skycoach guides, both updated mid-December).
 ---------------------------------------------------------------------------
 
 -- Dawn Waker was solved on 2026-12-10 (Eluvi'tor). Guides don't say which items the
@@ -106,6 +112,15 @@ local DAWN = "Dawn Waker secret"
 local dawnKeep = " Keep it until you've finished the secret."
 local DAWN_DONE = { 284042 }
 local dawnDone = "you have Eluvi'tor, so you've finished it. Guides don't say whether more follows, so it's your call."
+
+-- Taldramir, the healer legendary staff. Its end isn't confirmed yet, so only having
+-- Taldramir itself counts as done, and even then the leftovers are your call.
+local TAL = "Taldramir secret"
+local talKeep = " Keep it until you have Taldramir."
+local TAL_DONE = { 266153 }
+local talDone = "you have Taldramir, so you've finished it. Guides don't say what the ritual uses up, so it's your call."
+local talVessel = "One of the six vessels Elaren Stargrove needs for the Taldramir ritual in Moonglade." .. talKeep
+local talReagent = "A rare reagent the crafter needs to make one of the six Taldramir vessels. Give it to them." .. talKeep
 ns.Secrets = {
   [280612] = { DAWN, "Light it to reveal hidden things, like the Ancient Hilt on Zephras Isle. It's never used up." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
   [264908] = { DAWN, "Wear it to see hidden people and objects. Keep it: it may matter for what comes next." },
@@ -127,6 +142,22 @@ ns.Secrets = {
   [282712] = { DAWN, "A later step, by one guide's account, and a level 50 enchant quest item worth a lot on the auction house." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
   [282707] = { DAWN, "From Lorekeeper Lydros: use it on the Ancient Hilt for the final ritual." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
   [283387] = { DAWN, "A later step, by one guide's account." .. dawnKeep, done = DAWN_DONE, doneKey = "CALL", doneWhy = dawnDone },
+
+  [266151] = { TAL, "From Nythus the Dreambound in Hyjal Summit. Priests, shamans and druids equip it and talk to Noruu by the Mount Hyjal inn to start the Taldramir chain. Keep it." },
+  [266152] = { TAL, "The middle stage of the Taldramir staff. Keep it." },
+  [266436] = { TAL, "Bring 25 from Hyjal Summit to Zavirax, south of the Stormrage Barrow Dens in Moonglade." .. talKeep, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone },
+  [266144] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Blessed Moonwell Water (Alchemy)
+  [266145] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Dark Iron Brazier (Blacksmithing)
+  [266146] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Wisplight Lantern (Enchanting)
+  [266147] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Moongazer's Lens (Engineering)
+  [266149] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Drums of Glory (Leatherworking)
+  [266150] = { TAL, talVessel, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Shroud of Stars (Tailoring)
+  [266138] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Peculiar Fungus
+  [266139] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Incendius' Fury
+  [266140] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Scholomance Ritual Candle
+  [266141] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Radiant Power Crystal
+  [266142] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Smoldering Hide of the Beast
+  [266143] = { TAL, talReagent, done = TAL_DONE, doneKey = "CALL", doneWhy = talDone }, -- Hexxed Cloth
 
   [276561] = { "Lyn the Ignored secret", "Use it at the Ambermill Leyline Focus to make the Tome of Dalaran." },
   [275989] = { "Lyn the Ignored secret", "Summons Lyn, a hidden boss in City of Dalaran. Use it on the purple rune past Atrexis. It's never used up, so keep it." },
