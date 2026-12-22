@@ -290,6 +290,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     ns.Launcher.Init()
     ns.RegisterMarks()
     ns.RegisterBankRun()
+    ns.RegisterGearOnly()
     -- ItemTree's data loads a moment after login, and its answers can change with its
     -- settings: judge everything again when either happens.
     local api = rawget(_G, "ItemTreeAPI")

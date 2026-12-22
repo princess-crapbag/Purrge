@@ -334,6 +334,11 @@ local function typeVerdict(itemID, item, holding)
   end
 
   if classID == 2 or classID == 4 then
+    -- Green and better: judged against what you wear. White gear keeps the rules below.
+    if quality >= 2 and ns.GearVerdict then
+      local key, why = ns.GearVerdict(itemID, item, item.gear)
+      if key then return key, why end
+    end
     if item.bindType == 1 and req == 0 and quality >= 3 then
       return "CALL", "Bind-on-pickup gear. If you no longer wear it, vendor it for " .. money(sell) .. "."
     end
@@ -522,17 +527,20 @@ function ns.Verdict(itemID, holding)
   if cached then return cached end
   holding = holding or ns.Holdings()[itemID] or {}
 
-  local name, link, quality, _, reqLevel, _, _, _, _, icon, sellPrice, classID, subclassID, bindType =
+  local name, link, quality, itemLevel, reqLevel, _, _, _, equipLoc, icon, sellPrice, classID, subclassID, bindType, _, setID =
     C_Item.GetItemInfo(itemID)
   if not name then
     if C_Item.RequestLoadItemDataByID then C_Item.RequestLoadItemDataByID(itemID) end
     return nil
   end
   local item = { name = name, link = link, quality = quality, reqLevel = reqLevel, icon = icon,
-    sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType }
+    sellPrice = sellPrice, classID = classID, subclassID = subclassID, bindType = bindType,
+    itemLevel = itemLevel, equipLoc = equipLoc, setID = setID }
+  -- Gear, against what you're wearing in that slot.
+  item.gear = ns.GearInfo and ns.GearInfo(itemID, item) or nil
   local count = ((holding.bags and holding.bags.count) or 0) + ((holding.bank and holding.bank.count) or 0)
 
-  local v = { item = item, count = count }
+  local v = { item = item, count = count, gear = item.gear }
   local mark = ns.KeepMark(itemID)
   local qKey, qWhy, rels, live = questVerdict(itemID, classID, count)
   -- Your own tag says which quest it's for; Purrge's guesses don't count then.

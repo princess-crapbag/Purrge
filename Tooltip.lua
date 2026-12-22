@@ -19,6 +19,16 @@ local function addLine(tooltip, itemID)
   local r, g, b = def.color[1], def.color[2], def.color[3]
   tooltip:AddLine(" ")
   tooltip:AddLine(def.label .. ": " .. v.why, r, g, b, true)
+  -- Gear: its item level, which the game's tooltip doesn't show. The reason above already
+  -- names the piece you wear, except for resistance gear.
+  local gear = v.gear
+  if gear and (gear.level or 0) > 0 then
+    local text = "Item level " .. gear.level
+    if gear.kind == "resist" and gear.worn then
+      text = text .. " · you wear " .. gear.worn.name .. " (" .. gear.worn.level .. ")"
+    end
+    tooltip:AddLine(text, 0.62, 0.59, 0.54, true)
+  end
   -- How many wait in your bank, from the last time you opened it; skipped while it's open.
   local inBank = not ns.bankOpen and ns.BankCount and ns.BankCount(itemID)
   if inBank then tooltip:AddLine("In your bank: " .. inBank, 0.50, 0.84, 0.76) end

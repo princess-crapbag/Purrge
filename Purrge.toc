@@ -21,6 +21,7 @@ Tags.lua
 Core.lua
 Quests.lua
 Verdict.lua
+Gear.lua
 Style.lua
 Search.lua
 Window.lua
@@ -38,6 +39,7 @@ MarkPicker.lua
 ForQuest.lua
 Categories.lua
 BankRun.lua
+GearBank.lua
 Mail.lua
 Wowhead.lua
 Tooltip.lua

@@ -373,6 +373,7 @@ local function placeTakeOut()
   takeButton:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
   takeButton:Show()
   ns.PaintBankRunButtons()
+  if ns.PlaceGearOnly then ns.PlaceGearOnly(host, takeButton) end
 end
 
 -- After every refresh: what lights up each way, and the buttons' counts.
@@ -413,6 +414,7 @@ function ns.EndBankRun()
   if trips.put.active then setActive(trips.put, false) end
   if trips.take.active then setActive(trips.take, false) end
   if takeButton then takeButton:Hide() end
+  if ns.EndGearOnly then ns.EndGearOnly() end
 end
 
 function ns.RegisterBankRun()
