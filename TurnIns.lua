@@ -7,7 +7,9 @@ local C = S.colors
 local Q = ns.Quests
 local D = ns.Data
 
-local tab = { label = "Turn-ins" }
+-- Turn-ins sits inside Heading out: the switch at the top of either page moves
+-- between them, and the tab row shows Heading out lit for both.
+local tab = { label = "Turn-ins", under = "Heading out" }
 ns.AddTab(tab)
 
 local CONTINENT = { [1] = "Eastern Kingdoms", [2] = "Kalimdor" }
@@ -187,18 +189,30 @@ function ns.TurnInRoute()
       ready[#ready + 1] = { id = b[1] }
     end
   end
+  local skips = ns.RouteSkips("turnin")
+  local allKeys = {}
   for _, rq in ipairs(ready) do
     local q = Q.Info(rq.id)
     local fin = q and Q.Finisher(q)
-    local entry = { id = rq.id, name = (q and q.name) or rq.title or ("Quest " .. rq.id), items = held[rq.id] or {} }
+    local entry = { id = rq.id, name = (q and q.name) or rq.title or ("Quest " .. rq.id), items = held[rq.id] or {},
+      inLog = Q.InLog(rq.id) and true or false }
     if fin and fin.area then
-      local key = (fin.name or "?") .. "|" .. fin.area
+      local key = "t:" .. fin.area .. "|" .. (fin.name or "?")
+      allKeys[key] = true
       local stop = byKey[key]
-      if not stop then
-        stop = { who = fin.name or "the quest giver", area = fin.area, x = fin.x, y = fin.y, quests = {} }
+      if not stop and not skips[key] then
+        stop = { key = key, who = fin.name or "the quest giver", area = fin.area, x = fin.x, y = fin.y, quests = {}, items = {}, itemIDs = {} }
         byKey[key] = stop
       end
-      table.insert(stop.quests, entry)
+      if stop then
+        table.insert(stop.quests, entry)
+        for _, it in ipairs(entry.items) do
+          if not stop.itemIDs[it.id] then
+            stop.itemIDs[it.id] = true
+            stop.items[#stop.items + 1] = it.name
+          end
+        end
+      end
     else
       unplaced[#unplaced + 1] = entry
     end
@@ -206,8 +220,9 @@ function ns.TurnInRoute()
 
   local list = {}
   for _, stop in pairs(byKey) do list[#list + 1] = stop end
-  local legs = ns.OrderStops(list)
-  return { legs = legs, unplaced = unplaced, ready = #ready, notReady = notReady }
+  local r = ns.ApplyRouteOrder(ns.OrderStops(list), "turnin")
+  r.unplaced, r.ready, r.notReady, r.allKeys = unplaced, #ready, notReady, allKeys
+  return r
 end
 
 -- Route items that are only in the bank: { {id, name, stop, quest, slots}, ... } in stop order.
@@ -215,8 +230,8 @@ function ns.RouteBankItems(route)
   local out, seen, num = {}, {}, 0
   for _, leg in ipairs(route.legs) do
     for _, stop in ipairs(leg.stops) do
-      num = num + 1
-      for _, q in ipairs(stop.quests) do
+      num = stop.step or (num + 1)
+      for _, q in ipairs(stop.quests or {}) do
         for _, it in ipairs(q.items) do
           if it.bank and not it.bags and not seen[it.id] then
             seen[it.id] = true
@@ -232,10 +247,6 @@ end
 ---------------------------------------------------------------------------
 -- Waypoints
 ---------------------------------------------------------------------------
-
--- The game font has no arrow character (→ draws as an empty box), so travel lines use
--- the send-to-alt arrow texture, tinted to match their blue text.
-local TRAVEL_ARROW = "|TInterface\\AddOns\\Purrge\\Media\\Mark-arrow:12:12:0:-1:32:32:0:32:0:32:112:181:255|t "
 
 local function tomtom() return TomTom and TomTom.AddWaypoint and true or false end
 
@@ -254,10 +265,20 @@ local function addWaypoint(map, x, y, title)
       if ns.window and ns.window:IsShown() then ns.window:Redraw() end
     end)
   end
+  return uid
 end
 
 local function live(uid)
   return not TomTom.IsValidWaypoint or TomTom:IsValidWaypoint(uid)
+end
+
+function ns.WaypointLive(uid) return tomtom() and uid and live(uid) and true or false end
+
+-- Removes one waypoint Purrge set.
+function ns.RemoveOurWaypoint(uid)
+  if not (tomtom() and TomTom.RemoveWaypoint and uid) then return end
+  if live(uid) then pcall(TomTom.RemoveWaypoint, TomTom, uid) end
+  for i = #ours, 1, -1 do if ours[i] == uid then table.remove(ours, i) end end
 end
 
 function ns.HasOurWaypoints()
@@ -281,130 +302,34 @@ end
 local function waypoint(stop)
   local map = D.uiMap[stop.area]
   if not (tomtom() and map and stop.x) then return false end
-  addWaypoint(map, stop.x / 100, stop.y / 100, stop.who .. " (" .. #stop.quests .. (#stop.quests == 1 and " quest)" or " quests)"))
-  return true
+  return addWaypoint(map, stop.x / 100, stop.y / 100, stop.who .. " (" .. #stop.quests .. (#stop.quests == 1 and " quest)" or " quests)"))
 end
 
 ns.HasTomTom = tomtom
 
 -- A waypoint for any route stop: Turn-ins stops by quest giver, Heading out stops by
--- place (the zone's middle, or a dungeon's entrance).
+-- place (the zone's middle, or a dungeon's entrance). Returns its TomTom uid, or false.
 function ns.WaypointStop(stop)
   if stop.who and stop.x and stop.quests and not stop.label and D.uiMap[stop.area] then return waypoint(stop) end
   local area, x, y = stop.mapArea or stop.area, stop.x, stop.y
   if not D.uiMap[area] and D.entrance[area] then
     local d = D.entrance[area][1]
     area, x, y = d[1], d[2], d[3]
-  elseif stop.who then
+  elseif stop.who and not stop.x then
     return false -- a quest giver with no known spot
   end
   local map = D.uiMap[area]
   if not (tomtom() and map) then return false end
-  addWaypoint(map, (x or 50) / 100, (y or 50) / 100, stop.label or stop.who)
-  return true
-end
-
-local function waypointAll(route)
-  local n = 0
-  for _, leg in ipairs(route.legs) do
-    for _, stop in ipairs(leg.stops) do
-      if waypoint(stop) then n = n + 1 end
-    end
-  end
-  if n > 0 and TomTom.SetClosestWaypoint then TomTom:SetClosestWaypoint() end
-  ns.Print("Set " .. n .. (n == 1 and " waypoint." or " waypoints.") .. " TomTom's arrow points to the closest one.")
+  return addWaypoint(map, (x or 50) / 100, (y or 50) / 100, stop.label or stop.who)
 end
 
 ---------------------------------------------------------------------------
 -- Drawing
 ---------------------------------------------------------------------------
 
-local parts = { legs = {}, stops = {} }
-
-local function stopRow(i)
-  local r = parts.stops[i]
-  if r then return r end
-  r = CreateFrame("Frame")
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetColorTexture(unpack(C.line))
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(1)
-  r.travel = S.Text(r, 12, { 0.44, 0.71, 1.00, 1 })
-  r.travel:SetPoint("TOPLEFT", 0, -6)
-  r.num = S.Text(r, 13, C.teal)
-  r.num:SetWordWrap(false)
-  r.wp = S.Button(r, "Waypoint", function(self) if self.stop then waypoint(self.stop) end end, 12)
-  r.count = S.Text(r, 12, C.dim)
-  r.count:SetWordWrap(false)
-  r.who = S.Text(r, 13)
-  r.who:SetWordWrap(false)
-  parts.stops[i] = r
-  return r
-end
-
-local function legBox(i)
-  local b = parts.legs[i]
-  if b then return b end
-  b = CreateFrame("Frame")
-  b.title = S.Text(b, 14, C.gold)
-  b.title:SetWordWrap(false)
-  b.title:SetPoint("TOPLEFT", 12, -10)
-  b.title:SetPoint("RIGHT", -12, 0)
-  parts.legs[i] = b
-  return b
-end
-
 function tab.Draw(page, width)
-  for _, b in ipairs(parts.legs) do b:Hide() end
-  for _, r in ipairs(parts.stops) do r:Hide() end
-
-  local route = ns.TurnInRoute()
-  local stopCount = 0
-  for _, leg in ipairs(route.legs) do
-    for _, stop in ipairs(leg.stops) do
-      stopCount = stopCount + 1
-      stop.num = stopCount -- numbers stay as on the full route while searching
-    end
-  end
-
-  -- Searching: only quests whose name or items match, and the stops that have one.
-  local searching = ns.SearchTerm() ~= nil
-  local shownStops = stopCount
-  if searching then
-    local function questMatches(q)
-      if ns.SearchMatch(q.name) then return true end
-      for _, it in ipairs(q.items or {}) do
-        if ns.SearchMatch(it.name) then return true end
-      end
-    end
-    local legs = {}
-    shownStops = 0
-    for _, leg in ipairs(route.legs) do
-      local stops = {}
-      for _, stop in ipairs(leg.stops) do
-        local quests = {}
-        for _, q in ipairs(stop.quests) do
-          if questMatches(q) then quests[#quests + 1] = q end
-        end
-        if #quests > 0 then
-          local copy = {}
-          for k, v in pairs(stop) do copy[k] = v end
-          copy.quests = quests
-          stops[#stops + 1] = copy
-        end
-      end
-      if #stops > 0 then
-        legs[#legs + 1] = { continent = leg.continent, stops = stops }
-        shownStops = shownStops + #stops
-      end
-    end
-    local unplaced = {}
-    for _, q in ipairs(route.unplaced or {}) do
-      if questMatches(q) then unplaced[#unplaced + 1] = q end
-    end
-    route = { legs = legs, unplaced = unplaced, ready = route.ready, notReady = route.notReady }
-  end
+  local y = ns.RouteSwitch(page, "turnin")
+  local route = ns.RouteSteps("turnin")
 
   local top = page.top
   if not top then
@@ -412,40 +337,33 @@ function tab.Draw(page, width)
     top.text = S.Text(top, 14)
     top.text:SetWordWrap(false)
     top.text:SetPoint("TOPLEFT", 0, -6)
+    top.text:SetPoint("RIGHT", 0, 0)
     top.sub = S.Text(top, 12, C.dim)
-    top.all = S.Button(top, "Set TomTom waypoints", function() waypointAll(ns.TurnInRoute()) end, 12)
-    top.all:SetPoint("TOPRIGHT")
-    top.text:SetPoint("RIGHT", top.all, "LEFT", -10, 0)
     page.top = top
   end
   top:ClearAllPoints()
-  top:SetPoint("TOPLEFT")
+  top:SetPoint("TOPLEFT", 0, -y)
   top:SetWidth(width)
   if route.ready == 0 then
     top.text:SetText("Nothing in your quest log is ready to turn in yet.")
-  elseif searching then
-    top.text:SetText(shownStops == 0 and ("No stop matches \"" .. ns.SearchTerm() .. "\"")
-      or (shownStops .. " of " .. stopCount .. " stops match \"" .. ns.SearchTerm() .. "\""))
   else
-    top.text:SetText(route.ready .. " ready to turn in · " .. stopCount .. (stopCount == 1 and " stop" or " stops") .. " · " .. #route.legs .. (#route.legs == 1 and " continent" or " continents"))
+    top.text:SetText(route.ready .. " ready to turn in · " .. route.steps .. (route.steps == 1 and " step" or " steps"))
   end
-  top.all:SetShown(stopCount > 0)
-  top.all:SetEnabled(tomtom())
-  top.all.tip = tomtom() and "Adds a TomTom waypoint for every stop, and points the arrow at the closest." or "Turn on TomTom to get waypoints."
   top.sub:ClearAllPoints()
   top.sub:SetPoint("TOPLEFT", 0, -30)
   top.sub:SetWidth(width)
   top.sub:SetText((route.notReady > 0 and (route.notReady .. " other quests in your log aren't finished yet. ") or "")
     .. "The route starts where you are, goes zone to zone along borders, and takes the nearest stop next within each zone.")
-  local y = 30 + top.sub:GetStringHeight() + 10
-  if stopCount > 0 then
-    y = y + ns.RouteMapButton(top, "turnin", 0, y) + 12
+  local th = 30 + top.sub:GetStringHeight() + 10
+  if route.steps > 0 then
+    th = th + ns.RouteMapButton(top, "turnin", 0, th) + 12
   else
     if top.routeMapButton then top.routeMapButton:Hide() end
     if top.clearRouteButton then top.clearRouteButton:Hide() end
-    y = y + 2
+    th = th + 2
   end
-  top:SetHeight(y)
+  top:SetHeight(th)
+  y = y + th
 
   -- Before you leave: what the route needs that's still in the bank.
   local leave = page.leave
@@ -460,7 +378,7 @@ function tab.Draw(page, width)
   end
   for _, r in ipairs(leave.list) do r:Hide() end
   leave:Hide()
-  if shownStops > 0 then
+  if route.steps > 0 then
     local needs = ns.RouteBankItems(route)
     leave:ClearAllPoints()
     leave:SetPoint("TOPLEFT", 0, -y)
@@ -514,7 +432,7 @@ function tab.Draw(page, width)
         r:SetPoint("TOPLEFT", 12, -inner)
         r:SetSize(width - 24, 26)
         r.name:SetText(it.name)
-        r.where:SetText("stop " .. it.stop .. " · " .. it.quest)
+        r.where:SetText("step " .. it.stop .. " · " .. it.quest)
         -- Long quest names give way to the item name, never the other way round.
         r.where:SetWidth(math.min(S.Measure(r.where:GetText(), 12) + 2, math.floor((width - 24) * 0.55)))
         r:Show()
@@ -527,96 +445,40 @@ function tab.Draw(page, width)
     y = y + inner + 8
   end
 
-  local n, num = 0, 0
-  for li, leg in ipairs(route.legs) do
-    local box = legBox(li)
-    box:SetParent(page)
-    box:ClearAllPoints()
-    box:SetPoint("TOPLEFT", 0, -y)
-    box:SetWidth(width)
-    S.Box(box, C.panel, C.line)
-    if box.list then box.list:Hide() end
-    box.title:SetText(leg.continent .. " · " .. #leg.stops .. (#leg.stops == 1 and " stop" or " stops"))
-    local inner = 34
-    for _, stop in ipairs(leg.stops) do
-      n, num = n + 1, stop.num or (num + 1)
-      local r = stopRow(n)
-      r:SetParent(box)
-      r:ClearAllPoints()
-      r:SetPoint("TOPLEFT", 12, -inner)
-      r:SetWidth(width - 24)
-      local yy = 0
-      if stop.travel and stop.travel > 0 then
-        r.travel:SetText(TRAVEL_ARROW .. Q.ZoneName(stop.area) .. (stop.travel == 1 and ", next door" or (", " .. stop.travel .. " zones over")))
-        r.travel:Show()
-        yy = 22
-      else
-        r.travel:Hide()
-      end
-      r.num:ClearAllPoints()
-      r.num:SetPoint("TOPLEFT", 0, -(yy + 8))
-      r.num:SetText(num)
-      r.wp.stop = stop
-      local canWp = tomtom() and D.uiMap[stop.area] and stop.x
-      r.wp:SetShown(canWp and true or false)
-      r.wp:ClearAllPoints()
-      r.wp:SetPoint("TOPRIGHT", 0, -(yy + 4))
-      r.count:ClearAllPoints()
-      r.count:SetPoint("TOPRIGHT", canWp and r.wp or r, canWp and "TOPLEFT" or "TOPRIGHT", canWp and -10 or 0, canWp and -4 or -(yy + 8))
-      r.count:SetText(#stop.quests .. (#stop.quests == 1 and " quest" or " quests"))
-      r.who:ClearAllPoints()
-      r.who:SetPoint("TOPLEFT", 26, -(yy + 8))
-      r.who:SetPoint("RIGHT", r.count, "LEFT", -10, 0)
-      local spot = stop.x and (" " .. math.floor(stop.x + 0.5) .. ", " .. math.floor(stop.y + 0.5)) or (D.dungeons[stop.area] and " (inside)" or "")
-      r.who:SetText(stop.who .. " · " .. Q.ZoneName(stop.area) .. spot)
-      -- One clickable line per quest, with what it hands in.
-      r.qlines = r.qlines or {}
-      for _, l in ipairs(r.qlines) do l:Hide() end
-      local qy = yy + 30
-      for qi, q in ipairs(stop.quests) do
-        local inBank, hands = {}, {}
-        for _, it in ipairs(q.items) do
-          if it.bags then hands[#hands + 1] = it.name elseif it.bank then inBank[#inBank + 1] = it.name end
-        end
-        local details = {}
-        if #hands > 0 then details[#details + 1] = "hands in your " .. table.concat(hands, ", ") end
-        if #inBank > 0 then details[#details + 1] = "|cffff9f2etake " .. table.concat(inBank, ", ") .. " out of the bank first|r" end
-        local line = r.qlines[qi]
-        if not line then line = S.QuestLine(r) r.qlines[qi] = line end
-        line:ClearAllPoints()
-        line:SetPoint("TOPLEFT", 26, -qy)
-        qy = qy + line:Set(q.id, q.name, table.concat(details, " · "), true, width - 24 - 26) + 6
-      end
-      local h = qy + 4
-      r:SetHeight(h)
-      r:Show()
-      inner = inner + h
-    end
-    box:SetHeight(inner + 6)
-    box:Show()
-    y = y + inner + 6 + 8
+  if route.steps > 0 or next(ns.RouteSkips("turnin")) then
+    y = ns.DrawRouteSteps(page, y, width, "turnin", route)
+  else
+    ns.HideRouteSteps("turnin")
   end
 
+  local box = page.unplaced
   if #route.unplaced > 0 then
-    local box = legBox(#route.legs + 1)
-    box:SetParent(page)
+    if not box then
+      box = CreateFrame("Frame", nil, page)
+      box.title = S.Text(box, 14, C.gold)
+      box.title:SetWordWrap(false)
+      box.title:SetPoint("TOPLEFT", 12, -10)
+      box.title:SetPoint("RIGHT", -12, 0)
+      box.list = S.Text(box, 12, C.dim)
+      page.unplaced = box
+    end
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", 0, -y)
     box:SetWidth(width)
     S.Box(box, C.panel, C.line)
     box.title:SetText("Ready, but QuestieDB doesn't say where to turn them in")
-    box.list = box.list or S.Text(box, 12, C.dim)
     box.list:ClearAllPoints()
     box.list:SetPoint("TOPLEFT", 12, -34)
     box.list:SetWidth(width - 24)
     local names = {}
     for _, q in ipairs(route.unplaced) do names[#names + 1] = q.name end
     box.list:SetText(table.concat(names, "\n"))
-    box.list:Show()
     local h = 34 + box.list:GetStringHeight() + 12
     box:SetHeight(h)
     box:Show()
     y = y + h + 8
+  elseif box then
+    box:Hide()
   end
   return y + 4
 end

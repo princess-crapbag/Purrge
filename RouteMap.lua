@@ -56,6 +56,7 @@ function ns.RouteMapButton(parent, which, x, y)
   if not c then
     c = S.Button(parent, "Clear route", function(self)
       if self.which == "headout" and ns.ClearHeadingOut then ns.ClearHeadingOut() end
+      if self.which == "turnin" and ns.ClearRoutePlan then ns.ClearRoutePlan("turnin") end
       if ns.RouteMapShown() == self.which then ns.SetRouteMap(nil) end
       local n = ns.ClearOurWaypoints and ns.ClearOurWaypoints() or 0
       if n > 0 then ns.Print("Removed " .. n .. (n == 1 and " TomTom waypoint." or " TomTom waypoints.")) end
@@ -69,7 +70,7 @@ function ns.RouteMapButton(parent, which, x, y)
   if which == "headout" then
     c.tip = "Turns off every place you picked, takes this route off your world map and removes the TomTom waypoints Purrge set."
   else
-    c.tip = "Takes this route off your world map and removes the TomTom waypoints Purrge set. Your quests stay in your log."
+    c.tip = "Takes this route off your world map, brings back skipped steps, puts the stops back in Purrge's order and removes the TomTom waypoints Purrge set. Your quests stay in your log."
   end
   c:ClearAllPoints()
   c:SetPoint("TOPLEFT", b, "TOPRIGHT", 6, 0)
@@ -82,14 +83,8 @@ local function route()
   if cached == nil then
     local which = ns.RouteMapShown()
     local r
-    if which == "turnin" and ns.TurnInRoute then
-      r = ns.TurnInRoute()
-      -- On the map, the route also says where to catch a flight.
-      if r and ns.AddFlights then r = ns.AddFlights(r) end
-    elseif which == "headout" and ns.HeadingOutSteps then
-      -- Flights already in, with your order and skips, numbered as in the step list.
-      r = ns.HeadingOutSteps()
-    end
+    -- Flights in, with your order and skips, numbered as in the step list.
+    if (which == "turnin" or which == "headout") and ns.RouteSteps then r = ns.RouteSteps(which) end
     cached = r or false
   end
   return cached or nil
@@ -171,9 +166,11 @@ local function build(self)
   self:SetScript("OnEnter", self.OnMouseEnter)
   self:SetScript("OnLeave", self.OnMouseLeave)
   self:SetScript("OnMouseUp", function(f, button)
-    if button == "LeftButton" and f.stop and ns.WaypointStop(f.stop) then
-      ns.Print("Waypoint set: " .. (f.stop.label or f.stop.who) .. ".")
-    end
+    if button ~= "LeftButton" or not f.stop then return end
+    local did = ns.ToggleStopWaypoint(f.stop)
+    if did == "set" then ns.Print("Waypoint set: " .. ns.StepTitle(f.stop) .. ".")
+    elseif did == "removed" then ns.Print("Waypoint removed: " .. ns.StepTitle(f.stop) .. ".") end
+    if did and ns.window and ns.window:IsShown() then ns.window:Redraw() end
   end)
   self.built = true
 end
@@ -245,7 +242,8 @@ function pin:OnMouseEnter()
       C.dim[1], C.dim[2], C.dim[3], true)
   end
   if ns.HasTomTom and ns.HasTomTom() then
-    GameTooltip:AddLine("Click for a TomTom waypoint here.", C.dim[1], C.dim[2], C.dim[3])
+    GameTooltip:AddLine(ns.StopWaypoint(stop) and "Click to remove the waypoint here." or "Click for a TomTom waypoint here.",
+      C.dim[1], C.dim[2], C.dim[3])
   end
   GameTooltip:Show()
 end
@@ -381,6 +379,7 @@ local function register()
       for i, stop in ipairs(leg.stops) do
         idx = idx + 1
         if stop.kind ~= "land" then n = n + 1 end
+        n = stop.step or n
         local m, x, y = stopPoint(stop, zones)
         local px, py
         if m then px, py = project(m, x, y, mapID) end

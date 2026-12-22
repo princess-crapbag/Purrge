@@ -31,6 +31,7 @@ HeadingOut.lua
 TurnIns.lua
 BankTab.lua
 Flights.lua
+RouteSteps.lua
 RouteMap.lua
 RouteMap.xml
 MarksTab.lua

@@ -294,6 +294,8 @@ local function build()
     -- Settings opens from the cog, not the tab row.
     if tab.settings then
       f.settingsIndex = i
+    elseif tab.under then
+      -- A page inside another tab (Turn-ins in Heading out): no button of its own.
     else
       local b = S.Button(f, tab.label, function() f:SelectTab(i) end)
       b:SetPoint("TOPLEFT", PAD + (x - PAD), -TABS_Y)
@@ -510,7 +512,10 @@ local function build()
       if S.Measure(t, 12) <= room then break end
     end
     self.sub:SetText(text)
-    for i, b in pairs(self.tabButtons) do b:SetOn(i == self.tabIndex) end
+    local current = ns.tabs[self.tabIndex]
+    for i, b in pairs(self.tabButtons) do
+      b:SetOn(i == self.tabIndex or (current and current.under == ns.tabs[i].label))
+    end
     self.cog:SetOn(self.tabIndex == self.settingsIndex)
     for i, page in pairs(self.pages) do page:SetShown(i == self.tabIndex) end
     local i = self.tabIndex
