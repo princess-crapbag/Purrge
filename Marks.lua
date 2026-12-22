@@ -192,11 +192,14 @@ end
 function ns.MarkForItem(itemID)
   if not itemID then return nil end
   local pick = ns.MarkPicks()[itemID]
+  local m = marks[itemID]
   if pick and not ns.QuestFor(itemID) then -- a quest tag comes first while it lasts
     if pick.kind == "none" or not byKey[pick.kind] then return nil end
+    -- A choice (sell, send to alt…) is in the verdict already, so the mark follows it;
+    -- quest marks you picked are drawn as picked.
+    if ns.CHOICE_KEY[pick.kind] and m then return m[1], ns.MarkLook(m[1], m[2]) end
     return pick.kind, ns.MarkLook(pick.kind, pick.variant)
   end
-  local m = marks[itemID]
   if not (m and ns.MarkOn(m[1])) then return nil end
   return m[1], ns.MarkLook(m[1], m[2])
 end
@@ -314,9 +317,15 @@ local function markFrame(btn)
   return m
 end
 
+-- Every slot button and the item in it, so a Clean up row can light up its slots.
+local slotItems = setmetatable({}, { __mode = "k" })
+local lit = {} -- [item button] = its light frame
+
 local function paint(btn, data)
   local info = data and data.info
   local itemID = info and info.itemID
+  slotItems[btn] = itemID
+  if lit[btn] and lit[btn]:IsShown() and lit[btn].itemID ~= itemID then lit[btn]:Hide() end
   local kind, tex, color
   if data and data.bag then kind, tex, color = ns.MarkForItem(itemID) end
   local m = slotMarks[btn]
@@ -368,4 +377,58 @@ function ns.RegisterMarks()
   local bags = _G.EUI_Bags
   if not (bags and bags.RegisterItemOverlayIcon) then return end
   bags.RegisterItemOverlayIcon("Purrge", paint)
+end
+
+---------------------------------------------------------------------------
+-- Show where an item is: a gold box around each of its slots in the open bags and bank,
+-- while you hover its row.
+---------------------------------------------------------------------------
+
+local LIT_GOLD = { 1.00, 0.82, 0.12, 1 }
+
+local function light(btn)
+  local f = lit[btn]
+  if f then return f end
+  local host = btn._textOverlay or btn
+  f = CreateFrame("Frame", nil, host)
+  f:SetFrameLevel(host:GetFrameLevel() + 4)
+  f:SetPoint("TOPLEFT", btn, "TOPLEFT", -2, 2)
+  f:SetPoint("BOTTOMRIGHT", btn, "BOTTOMRIGHT", 2, -2)
+  f.edges = {}
+  for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+    local t = f:CreateTexture(nil, "OVERLAY")
+    t:SetColorTexture(unpack(LIT_GOLD))
+    if side == "TOP" or side == "BOTTOM" then
+      t:SetHeight(2)
+      t:SetPoint(side .. "LEFT")
+      t:SetPoint(side .. "RIGHT")
+    else
+      t:SetWidth(2)
+      t:SetPoint("TOP" .. side)
+      t:SetPoint("BOTTOM" .. side)
+    end
+    f.edges[i] = t
+  end
+  lit[btn] = f
+  return f
+end
+
+-- How many open slots it lit.
+function ns.ShowInBags(itemID)
+  ns.HideInBags()
+  local n = 0
+  if not itemID then return 0 end
+  for btn, id in pairs(slotItems) do
+    if id == itemID and btn:IsVisible() then
+      local f = light(btn)
+      f.itemID = itemID
+      f:Show()
+      n = n + 1
+    end
+  end
+  return n
+end
+
+function ns.HideInBags()
+  for _, f in pairs(lit) do f:Hide() end
 end

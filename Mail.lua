@@ -64,10 +64,11 @@ end
 
 local function wanted(itemID, holding, isAlt)
   if refused[itemID] or ns.KeepMark(itemID) or ns.QuestFor(itemID) then return false end
-  local pick = ns.MarkPicks()[itemID]
-  if pick then return pick.kind == "alt" or (isAlt and pick.kind == "auction") or false end
-  if not (isAlt and holding) then return false end
+  -- Your choice, what you did last time, or your rule: Send to alt always goes in;
+  -- auction house items go to your auction alt.
   local v = ns.Verdict(itemID, holding)
+  if v and v.choice then return v.choice.kind == "alt" or (isAlt and v.choice.kind == "auction") or false end
+  if not (isAlt and holding) then return false end
   return v ~= nil and v.key == "AUCTION"
 end
 
@@ -172,7 +173,7 @@ function ns.MailButtonText(who, isAlt, sure, stacks, attached)
   elseif n == 0 then
     return "Nothing for " .. who, "No items in your bags are marked Send to an alt"
       .. (isAlt and " or sorted into Auction house" or "")
-      .. ". To mark one, use the Mark button on its row in Clean up. Soulbound items and items you keep are left out.", "idle"
+      .. ". To add one, choose Send to alt on its row in Clean up. Soulbound items and items you keep are left out.", "idle"
   elseif room <= 0 then
     return "Mail full · " .. n .. " more", "A mail holds " .. MAX .. ". Press Send, then add the rest.", "idle"
   end

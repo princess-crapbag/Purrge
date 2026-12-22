@@ -541,7 +541,6 @@ function ns.Verdict(itemID, holding)
   local count = ((holding.bags and holding.bags.count) or 0) + ((holding.bank and holding.bank.count) or 0)
 
   local v = { item = item, count = count, gear = item.gear }
-  local mark = ns.KeepMark(itemID)
   local qKey, qWhy, rels, live = questVerdict(itemID, classID, count)
   -- Your own tag says which quest it's for; Purrge's guesses don't count then.
   local tag = ns.QuestFor(itemID)
@@ -552,12 +551,7 @@ function ns.Verdict(itemID, holding)
   end
   v.rels, v.live = rels or {}, live
 
-  if mark then
-    v.key = "KEPT"
-    v.why = mark.note and ('You marked it: "' .. mark.note .. '"') or "You marked it to keep."
-    if tag then v.why = v.why .. " You also tagged it for " .. tag.q.name .. "." end
-    v.mark = mark
-  elseif qKey == "KEEP" and (tag or live == "log" or live == "chain" or live == "book") then
+  if qKey == "KEEP" and (tag or live == "log" or live == "chain" or live == "book") then
     v.key, v.why = qKey, qWhy
   elseif ns.Secrets[itemID] then
     v.key, v.why = ns.SecretVerdict(itemID)
@@ -592,6 +586,16 @@ function ns.Verdict(itemID, holding)
     end
   end
   if v.key == "SELL" then v.key, v.why, v.ahPrice = sellWhere(itemID, item, holding, v.why) end
+  -- Purrge's own answer, then yours: a choice you made, what you did last time, or a rule.
+  v.autoKey, v.autoWhy = v.key, v.why
+  local choice = ns.ChoiceFor and ns.ChoiceFor(itemID, item, v)
+  if choice then
+    v.choice, v.key, v.why, v.mark = choice, choice.key, choice.why, choice.mark
+    if v.key == "AUCTION" and not v.ahPrice then
+      local _, _, price = sellWhere(itemID, item, holding, "")
+      v.ahPrice = price
+    end
+  end
   v.tool = TOOLS[itemID] ~= nil
   v.tags = ns.TagsFor(itemID, v)
   cache[itemID] = v

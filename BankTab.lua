@@ -17,7 +17,7 @@ local KINDS = {
 local KIND_ORDER = {}
 for i, k in ipairs(KINDS) do KIND_ORDER[k[1]] = i end
 
-local ROW_H, MARK_ROW_H, ICON = 22, 29, 16 -- taller when rows have a Mark button
+local ROW_H, MARK_ROW_H, ICON = 22, 29, 16 -- taller when rows have a choice button
 local whose -- the character shown; nil is the one you're playing
 local menu, catcher
 
@@ -105,28 +105,13 @@ local function openMenu(anchor)
   menu:Show()
 end
 
--- Mark, as in Clean up: the bag mark, or the quest it's for.
+-- The choice button, as in Clean up: what happens to the item; click to choose.
 local function markButton(parent)
-  local m = S.Button(parent, "Mark", function(self) ns.OpenMarkPicker(self, self.itemID, self.itemName) end, 12)
-  m.tip = "Pick the mark this item shows in your bags, on all your characters, or the quest this character needs it for."
-  m.icon = m:CreateTexture(nil, "OVERLAY")
-  m.icon:SetSize(12, 12)
-  m.icon:SetPoint("LEFT", 10, 0)
-  m.label:ClearAllPoints()
-  m.label:SetPoint("LEFT", m.icon, "RIGHT", 6, 0)
-  m:SetWidth(10 + 12 + 6 + S.Measure("Mark", 12) + 10)
-  return m
+  return ns.ChoiceButton(parent)
 end
 
-local function paintMark(m, itemID, itemName)
-  m.itemID, m.itemName = itemID, itemName
-  local _, tex, color = ns.MarkForItem(itemID)
-  m.icon:SetShown(tex ~= nil)
-  if tex then
-    local c = color or { 1, 1, 1 }
-    m.icon:SetTexture(tex)
-    m.icon:SetVertexColor(c[1], c[2], c[3], 1)
-  end
+local function paintMark(m, itemID, itemName, v)
+  ns.PaintChoice(m, itemID, itemName, v or ns.Verdict(itemID))
 end
 
 local function row(page, i)
@@ -151,12 +136,14 @@ local function row(page, i)
   r.verdict:SetJustifyH("RIGHT")
   r:SetScript("OnEnter", function(self)
     self.hl:Show()
+    ns.ShowInBags(self.itemID)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(self.itemID)
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function(self)
     self.hl:Hide()
+    ns.HideInBags()
     GameTooltip:Hide()
   end)
   r.mark = markButton(r)
@@ -191,17 +178,6 @@ local GICON, PAD, HEAD_H = 28, 10, 30
 local CARD_FILL = { 0.102, 0.122, 0.141, 1 }
 local HEAD_FILL = { 0.114, 0.137, 0.161, 1 }
 local LV_FILL = { 0.137, 0.169, 0.196, 1 }
-local CHIP = { quest = "Keep", try = "Try on", call = "Decide", keep = "Keep" }
-
-local function chipLabel(group, v)
-  if group == "sell" then
-    if v and v.key == "AUCTION" then return "Auction" end
-    if v and v.key == "DELETE" then return "Delete" end
-    return "Vendor"
-  end
-  return CHIP[group]
-end
-
 local function gearHead(page)
   local h = page.gearHead
   if h then return h end
@@ -250,19 +226,17 @@ local function gearRow(card, i)
   r.arrow:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
   r.arrow:SetSize(10, 10)
   r.arrow:SetVertexColor(unpack(C.dim))
-  r.chip = CreateFrame("Frame", nil, r)
-  r.chip.text = S.Text(r.chip, 12)
-  r.chip.text:SetPoint("CENTER")
-  r.chip.text:SetWordWrap(false)
   r.mark = markButton(r)
   r:SetScript("OnEnter", function(self)
     self.hl:Show()
+    ns.ShowInBags(self.itemID)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(self.itemID)
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function(self)
     self.hl:Hide()
+    ns.HideInBags()
     GameTooltip:Hide()
   end)
   card.rows[i] = r
@@ -416,20 +390,17 @@ local function drawGear(page, width, list, y)
   y = y + hy + 10
 
   -- Measured columns, the same in every card so they line up.
-  local lvW, chipW = 0, 0
+  local lvW = 0
   for _, it in ipairs(list) do
     local g = it.v and it.v.gear
     if g and ns.GearCompares(g) then
       lvW = math.max(lvW, S.Measure(tostring(g.level), 12), S.Measure(tostring(g.worn.level), 12))
     end
-    local label = chipLabel(it.group, it.v)
-    if label then chipW = math.max(chipW, S.Measure(label, 12)) end
   end
   lvW = lvW > 0 and math.max(lvW + 10, 26) or 0
-  chipW = chipW + 18
   local cmpW = lvW > 0 and (lvW * 2 + 4 + 10 + 4) or 0
-  local markW = 10 + 12 + 6 + S.Measure("Mark", 12) + 10
-  local right = PAD + markW + 10 + chipW + (cmpW > 0 and (10 + cmpW) or 0) + 10
+  local markW = ns.ChoiceButtonWidth()
+  local right = PAD + markW + (cmpW > 0 and (10 + cmpW) or 0) + 10
   local textX = PAD + GICON + 10
   local textW = width - textX - right
 
@@ -484,25 +455,15 @@ local function drawGear(page, width, list, y)
         r.sub:ClearAllPoints()
         r.sub:SetPoint("TOPLEFT", r.name, "BOTTOMLEFT", 0, -2)
 
-        paintMark(r.mark, it.id, it.name)
+        paintMark(r.mark, it.id, it.name, v)
         r.mark:ClearAllPoints()
         r.mark:SetPoint("RIGHT", -PAD, 0)
-        local chip = chipLabel(it.group, v)
-        r.chip:ClearAllPoints()
-        r.chip:SetPoint("RIGHT", -(PAD + markW + 10), 0)
-        r.chip:SetSize(chipW, 20)
-        r.chip:SetShown(chip ~= nil)
-        if chip then
-          S.Box(r.chip, CARD_FILL, g.color)
-          r.chip.text:SetText(chip)
-          r.chip.text:SetTextColor(g.color[1], g.color[2], g.color[3], 1)
-        end
         local cmp = gi and ns.GearCompares(gi)
         r.lv1:SetShown(cmp)
         r.lv2:SetShown(cmp)
         r.arrow:SetShown(cmp)
         if cmp then
-          local cx = PAD + markW + 10 + chipW + 10
+          local cx = PAD + markW + 10
           r.lv2:ClearAllPoints()
           r.lv2:SetPoint("RIGHT", -cx, 0)
           r.lv2:SetSize(lvW, 18)
@@ -621,13 +582,14 @@ function tab.Draw(page, width)
   for _, k in ipairs(order) do
     for _, it in ipairs(groups[k]) do
       if it.count > 1 then countW = math.max(countW, S.Measure("×" .. it.count, 12)) end
-      local def = it.v and ns.VERDICT[it.v.key]
+      -- In your own bank the choice button says it; the column is for other banks.
+      local def = not mine and it.v and ns.VERDICT[it.v.key]
       if def then verdictW = math.max(verdictW, S.Measure(def.label, 12)) end
     end
   end
 
   local rowH = mine and MARK_ROW_H or ROW_H
-  local markW = mine and (10 + 12 + 6 + S.Measure("Mark", 12) + 10 + 12) or 0
+  local markW = mine and (ns.ChoiceButtonWidth() + 12) or 0
   local n, heads = 0, 0
   for _, k in ipairs(order) do
     local list = groups[k]
@@ -650,12 +612,13 @@ function tab.Draw(page, width)
       r:SetPoint("TOPLEFT", 0, -y)
       r:SetSize(width, rowH)
       r.mark:SetShown(mine)
-      if mine then paintMark(r.mark, it.id, it.name) end
+      if mine then paintMark(r.mark, it.id, it.name, it.v) end
       if it.icon then r.icon:SetTexture(it.icon) r.icon:Show() else r.icon:Hide() end
       local def = it.v and ns.VERDICT[it.v.key]
       r.verdict:ClearAllPoints()
       r.verdict:SetPoint("RIGHT", -markW, 0)
       r.verdict:SetWidth(verdictW)
+      if mine then def = nil end
       r.verdict:SetText(def and def.label or "")
       if def then r.verdict:SetTextColor(def.color[1], def.color[2], def.color[3], 1) end
       r.count:ClearAllPoints()

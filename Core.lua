@@ -262,6 +262,9 @@ function ns.SetKeep(itemID, name, allChars, note, tags)
   ns.db.keeps[ns.CharName() .. "-" .. itemID] = nil
   ns.db.keeps[key] = { item = itemID, name = name, char = (not allChars) and ns.CharName() or nil, note = note ~= "" and note or nil,
     tags = (tags and #tags > 0) and tags or nil, at = time() }
+  -- Keep is the item's one choice now: any other you picked goes.
+  local pick = ns.MarkPicks and ns.MarkPicks()[itemID]
+  if pick and ns.CHOICE_KEY and ns.CHOICE_KEY[pick.kind] then ns.MarkPicks()[itemID] = nil end
   ns.Refresh()
 end
 
@@ -291,6 +294,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     ns.RegisterMarks()
     ns.RegisterBankRun()
     ns.RegisterGearOnly()
+    ns.RegisterRemember()
     -- ItemTree's data loads a moment after login, and its answers can change with its
     -- settings: judge everything again when either happens.
     local api = rawget(_G, "ItemTreeAPI")

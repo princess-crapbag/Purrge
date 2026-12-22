@@ -54,7 +54,7 @@ local function hiddenRow(page, i)
   r.name:SetWordWrap(false)
   r.name:SetPoint("LEFT", 0, 0)
   r.reset = S.Button(r, "Reset", function(self) ns.SetMarkPick(self.itemID, nil, nil) end, 12)
-  r.reset.tip = "Back to Automatic: the mark the addon picks."
+  r.reset.tip = "Let Purrge decide again."
   r.reset:SetPoint("RIGHT", 0, 0)
   r.what = S.Text(r, 12, C.dim)
   r.what:SetWordWrap(false)
@@ -68,9 +68,128 @@ local function hiddenRow(page, i)
   return r
 end
 
+-- A rule or suggestion row: the kind of item, what happens, and one button.
+local ruleRows = {}
+local function ruleRow(page, i)
+  local r = ruleRows[i]
+  if r then return r end
+  r = CreateFrame("Frame", nil, page)
+  r.line = r:CreateTexture(nil, "ARTWORK")
+  r.line:SetColorTexture(unpack(C.line))
+  r.line:SetPoint("TOPLEFT")
+  r.line:SetPoint("TOPRIGHT")
+  r.line:SetHeight(1)
+  r.name = S.Text(r, 13)
+  r.name:SetWordWrap(false)
+  r.name:SetPoint("LEFT", 0, 0)
+  r.button = S.Button(r, "", function(self) if self.run then self.run() end end, 12)
+  r.button:SetPoint("RIGHT", 0, 0)
+  r.what = S.Text(r, 12, C.teal)
+  r.what:SetWordWrap(false)
+  r.what:SetJustifyH("RIGHT")
+  r.note = S.Text(r, 12, C.dim)
+  r.note:SetWordWrap(false)
+  r.note:SetJustifyH("RIGHT")
+  ruleRows[i] = r
+  return r
+end
+
+-- How many items you hold of one kind.
+local function heldOf(familyKey)
+  local n = 0
+  for itemID in pairs(ns.Holdings()) do
+    local f = ns.RuleFamily(itemID)
+    if f and f.key == familyKey then n = n + 1 end
+  end
+  return n
+end
+
+-- Your rules, then what your choices suggest. Returns the height used.
+local rulesHead, rulesIntro, rulesNone
+local function drawRules(page, width, y0)
+  rulesHead = rulesHead or S.Text(page, 14)
+  rulesIntro = rulesIntro or S.Text(page, 12, C.dim)
+  rulesNone = rulesNone or S.Text(page, 12, C.dim)
+  local y = y0
+  rulesHead:ClearAllPoints()
+  rulesHead:SetPoint("TOPLEFT", 0, -y)
+  rulesHead:SetText("Your rules")
+  y = y + rulesHead:GetStringHeight() + 6
+  rulesIntro:ClearAllPoints()
+  rulesIntro:SetPoint("TOPLEFT", 0, -y)
+  rulesIntro:SetWidth(width)
+  rulesIntro:SetText("A rule decides every item of one kind, on all your characters. A choice you make on one item, "
+    .. "and what you did with it last time, still come first, and so does a quest that needs it.")
+  y = y + rulesIntro:GetStringHeight() + 8
+
+  local list = {}
+  local keys = {}
+  for key in pairs(ns.Rules()) do keys[#keys + 1] = key end
+  table.sort(keys)
+  for _, key in ipairs(keys) do
+    local f, rule = ns.FAMILY[key], ns.Rules()[key]
+    if f then
+      local n = heldOf(key)
+      list[#list + 1] = { name = f.label, what = ns.ChoiceLabel(rule.kind), note = n .. " held",
+        button = "Remove", tip = "Stop deciding " .. f.label:lower() .. " by a rule.", run = function() ns.SetRule(key, nil) end }
+    end
+  end
+  for _, sug in ipairs(ns.RuleSuggestions()) do
+    local key, kind = sug.family.key, sug.kind
+    list[#list + 1] = { name = sug.family.label, what = ns.ChoiceLabel(kind), note = sug.n .. " of " .. sug.of .. " picked",
+      dim = true, button = "Make it a rule", tip = "Suggested from your choices. Not a rule yet.",
+      run = function() ns.SetRule(key, kind) end }
+  end
+
+  -- Columns measured: the button, then what happens, then the note; the name gets the rest.
+  local btnW, whatW, noteW = 0, 0, 0
+  for i, e in ipairs(list) do
+    local r = ruleRow(page, i)
+    r.button:SetLabel(e.button)
+    btnW = math.max(btnW, r.button:GetWidth())
+    whatW = math.max(whatW, S.Measure(e.what, 12))
+    noteW = math.max(noteW, S.Measure(e.note, 12))
+  end
+  for i, e in ipairs(list) do
+    local r = ruleRow(page, i)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r:SetSize(width, ROW_H)
+    r.button:SetWidth(btnW)
+    r.button.tip, r.button.run = e.tip, e.run
+    r.what:ClearAllPoints()
+    r.what:SetPoint("RIGHT", r.button, "LEFT", -12, 0)
+    r.what:SetWidth(whatW)
+    r.what:SetText(e.what)
+    r.what:SetTextColor(unpack(e.dim and C.dim or C.teal))
+    r.note:ClearAllPoints()
+    r.note:SetPoint("RIGHT", r.what, "LEFT", -12, 0)
+    r.note:SetWidth(noteW)
+    r.note:SetText(e.note)
+    r.name:SetWidth(width - btnW - 12 - whatW - 12 - noteW - 12)
+    r.name:SetText(e.name)
+    r.name:SetTextColor(unpack(e.dim and C.dim or C.text))
+    r:Show()
+    y = y + ROW_H
+  end
+  for i = #list + 1, #ruleRows do ruleRows[i]:Hide() end
+  rulesNone:ClearAllPoints()
+  rulesNone:SetPoint("TOPLEFT", 0, -y)
+  rulesNone:SetWidth(width)
+  if #list == 0 then
+    rulesNone:SetText("None yet. When you choose the same thing for three items of one kind, Clean up offers a rule.")
+    rulesNone:Show()
+    y = y + rulesNone:GetStringHeight()
+  else
+    rulesNone:Hide()
+  end
+  return y - y0
+end
+
 -- The words for a picked mark.
 local function pickLabel(pick)
   if pick.kind == "none" then return "no mark" end
+  if ns.CHOICE_KEY[pick.kind] then return ns.LowerFirst(ns.ChoiceLabel(pick.kind)) end
   for _, c in ipairs(ns.MARK_CHOICES) do
     if c[1] == pick.kind and c[2] == pick.variant then return c[3]:lower() end
   end
@@ -128,6 +247,7 @@ function tab.Draw(page, width)
   mail:Show()
 
   local y = my + 20
+  y = y + drawRules(page, width, y) + 20
   if not intro then
     marksHead = S.Text(page, 14)
     marksHead:SetText("Bag marks")
@@ -194,7 +314,7 @@ function tab.Draw(page, width)
   -- Single items whose mark you picked in Clean up.
   hiddenHead:ClearAllPoints()
   hiddenHead:SetPoint("TOPLEFT", 0, -y)
-  hiddenHead:SetText("Changed on single items")
+  hiddenHead:SetText("Your choices on single items")
   y = y + 22
   local list = {}
   for itemID, pick in pairs(ns.MarkPicks()) do
@@ -228,7 +348,7 @@ function tab.Draw(page, width)
   hiddenNone:SetWidth(width)
   if #list == 0 then
     hiddenNone:SetText(ns.SearchTerm() and ("None match \"" .. ns.SearchTerm() .. "\".")
-      or "None. To change one item's mark, use the Mark button on its row in Clean up.")
+      or "None. To choose for one item, use the button on its row in Clean up.")
     hiddenNone:Show()
     y = y + hiddenNone:GetStringHeight()
   else

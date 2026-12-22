@@ -22,6 +22,7 @@ Core.lua
 Quests.lua
 Verdict.lua
 Gear.lua
+Choices.lua
 Style.lua
 Search.lua
 Window.lua
@@ -35,7 +36,7 @@ RouteMap.xml
 MarksTab.lua
 Actions.lua
 Marks.lua
-MarkPicker.lua
+ChoiceMenu.lua
 ForQuest.lua
 Categories.lua
 BankRun.lua

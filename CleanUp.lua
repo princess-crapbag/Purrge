@@ -56,6 +56,8 @@ function ns.SlotsCleanupFrees()
 end
 
 local chips, rows, header = {}, {}, nil
+local lightRow, unlightRow, drawOffer
+local searchFilter -- while searching, a verdict chip narrows the results; nil = all
 local dot, cleanText, cleanSub
 
 local function chip(page, i)
@@ -76,6 +78,13 @@ local function chip(page, i)
   return b
 end
 
+lightRow = function(r)
+  if r.itemID then ns.ShowInBags(r.itemID) end
+end
+unlightRow = function(r)
+  if not r:IsMouseOver() then ns.HideInBags() end
+end
+
 local function row(page, i)
   local r = rows[i]
   if r then return r end
@@ -90,24 +99,21 @@ local function row(page, i)
   r.icon:SetPoint("TOPLEFT", 0, -7)
   r.icon.tex = r.icon:CreateTexture(nil, "ARTWORK")
   r.icon.tex:SetAllPoints()
+  -- Hovering the row lights up the item's slots in your open bags and bank.
+  r:EnableMouse(true)
+  r:SetScript("OnEnter", lightRow)
+  r:SetScript("OnLeave", unlightRow)
   r.icon:SetScript("OnEnter", function(self)
+    lightRow(r)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(self.itemID)
     GameTooltip:Show()
   end)
-  r.icon:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  r.keep = S.Button(r, "Keep", function(self) ns.KeepDialog(self.itemID, self.itemName) end, 12)
-  r.delete = S.Button(r, "Delete", function(self) ns.ConfirmDelete(self.itemID) end, 12)
-  r.delete.textColor = { 1.00, 0.55, 0.50, 1 }
-  -- Mark: shows the item's mark in the bags; click to pick another.
-  r.mark = S.Button(r, "Mark", function(self) ns.OpenMarkPicker(self, self.itemID, self.itemName) end, 12)
-  r.mark.tip = "Pick the mark this item shows in your bags, on all your characters, or the quest this character needs it for."
-  r.mark.icon = r.mark:CreateTexture(nil, "OVERLAY")
-  r.mark.icon:SetSize(12, 12)
-  r.mark.icon:SetPoint("LEFT", 10, 0)
-  r.mark.label:ClearAllPoints()
-  r.mark.label:SetPoint("LEFT", r.mark.icon, "RIGHT", 6, 0)
-  r.mark.fixedWidth = 10 + 12 + 6 + S.Measure("Mark", 12) + 10
+  r.icon:SetScript("OnLeave", function() GameTooltip:Hide() unlightRow(r) end)
+  -- One button: what happens to the item. Click to choose.
+  r.choice = ns.ChoiceButton(r)
+  r.choice:HookScript("OnEnter", function() lightRow(r) end)
+  r.choice:HookScript("OnLeave", function() unlightRow(r) end)
   -- Wowhead: a square link icon, so the name gets the room a word would take.
   r.wowhead = S.Button(r, "", function(self) ns.ShowWowhead(self.itemID, self.itemName) end, 12)
   r.wowhead:SetWidth(r.wowhead:GetHeight())
@@ -117,6 +123,8 @@ local function row(page, i)
   r.wowhead.icon:SetPoint("CENTER")
   r.wowhead.icon:SetVertexColor(unpack(C.text))
   r.wowhead.tip = "Wowhead: shows this item's link, ready to copy into your browser."
+  r.wowhead:HookScript("OnEnter", function() lightRow(r) end)
+  r.wowhead:HookScript("OnLeave", function() unlightRow(r) end)
   r.where = S.Text(r, 12, C.dim)
   r.where:SetWordWrap(false)
   r.name = S.Text(r, 13) -- wraps to a second line when it doesn't fit; never cut off
@@ -157,7 +165,79 @@ local function tagChip(page, i)
   return b
 end
 
-local searchFilter -- while searching, a verdict chip narrows the results; nil = all
+---------------------------------------------------------------------------
+-- The rule offer: when your choices for one kind of item agree, offer to make it a rule.
+---------------------------------------------------------------------------
+
+local offer
+local OFFER_PAD = 12
+
+-- "Temporarily Aimee and Arthas' Tears" style lists: the first two names, then a count.
+local function someNames(names)
+  if #names == 0 then return nil end
+  if #names == 1 then return names[1] end
+  if #names == 2 then return names[1] .. " and " .. names[2] end
+  return names[1] .. ", " .. names[2] .. " and " .. (#names - 2) .. " more"
+end
+
+-- The words of an offer: the line, and the question under it.
+function ns.OfferWords(s)
+  local f = s.family
+  local line = "You've picked " .. ns.ChoiceLabel(s.kind) .. " for " .. s.n .. " " .. f.noun .. "."
+  if s.of > s.n then line = line .. " (" .. (s.of - s.n) .. " got something else.)" end
+  local ask = "Do the same for every one from now on?"
+  local takes = someNames(ns.RuleWouldTake(f.key, s.kind))
+  if takes then ask = ask .. " That also takes " .. takes .. "." end
+  return line, ask
+end
+
+-- Draws the offer at the top of the tab; returns the height it took (0 when none).
+drawOffer = function(page, width)
+  local s = ns.RuleOffer()
+  if not s then
+    if offer then offer:Hide() end
+    return 0
+  end
+  if not offer then
+    offer = CreateFrame("Frame", nil, page)
+    S.Box(offer, C.panel, C.line)
+    offer.edge = offer:CreateTexture(nil, "ARTWORK")
+    offer.edge:SetPoint("TOPLEFT", 1, -1)
+    offer.edge:SetPoint("BOTTOMLEFT", 1, 1)
+    offer.edge:SetWidth(3)
+    offer.edge:SetColorTexture(unpack(C.teal))
+    offer.line = S.Text(offer, 13)
+    offer.ask = S.Text(offer, 12, C.dim)
+    offer.yes = S.Button(offer, "Make it a rule", function() ns.AnswerRuleOffer(offer.s, "yes") end, 12)
+    offer.yes.outlineOn = true
+    offer.yes:SetOn(true, C.teal)
+    offer.later = S.Button(offer, "Not now", function() ns.AnswerRuleOffer(offer.s, "later") end, 12)
+    offer.later.tip = "Asks again after two more choices like these."
+    offer.never = S.Button(offer, "Don't ask again", function() ns.AnswerRuleOffer(offer.s, "never") end, 12)
+    offer.never.tip = "Never asks about this kind of item again. You can still make the rule in Settings."
+  end
+  offer.s = s
+  local line, ask = ns.OfferWords(s)
+  local inner = width - 2 * OFFER_PAD - 3
+  offer.line:SetWidth(inner)
+  offer.line:SetText(line)
+  offer.ask:SetWidth(inner)
+  offer.ask:SetText(ask)
+  offer:ClearAllPoints()
+  offer:SetPoint("TOPLEFT", 0, 0)
+  offer:SetWidth(width)
+  local x0 = OFFER_PAD + 3
+  offer.line:ClearAllPoints()
+  offer.line:SetPoint("TOPLEFT", x0, -OFFER_PAD)
+  local y = OFFER_PAD + offer.line:GetStringHeight() + 4
+  offer.ask:ClearAllPoints()
+  offer.ask:SetPoint("TOPLEFT", x0, -y)
+  y = y + offer.ask:GetStringHeight() + 10
+  y = y + S.Flow({ offer.yes, offer.later, offer.never }, offer, width - OFFER_PAD, x0, y, 6) + OFFER_PAD
+  offer:SetHeight(y)
+  offer:Show()
+  return y + 12
+end
 
 function tab.Draw(page, width)
   local list, counts, loading = ns.AllVerdicts()
@@ -218,21 +298,22 @@ function tab.Draw(page, width)
   for i = n + 1, #chips do chips[i]:Hide() end
   if dot then dot:SetShown(dotShown) end
 
-  local y = 0
+  local y = searching and 0 or drawOffer(page, width)
+  if not searching and offer then offer:SetShown(y > 0) elseif offer then offer:Hide() end
   if clean then
     cleanText = cleanText or S.Text(page, 14, C.teal)
     cleanSub = cleanSub or S.Text(page, 12, C.dim)
     cleanText:ClearAllPoints()
-    cleanText:SetPoint("TOPLEFT", 0, -4)
+    cleanText:SetPoint("TOPLEFT", 0, -(y + 4))
     cleanText:SetWidth(width)
     cleanText:SetText("Your bags are clean.")
     cleanSub:ClearAllPoints()
-    cleanSub:SetPoint("TOPLEFT", 0, -(4 + cleanText:GetStringHeight() + 6))
+    cleanSub:SetPoint("TOPLEFT", 0, -(y + 4 + cleanText:GetStringHeight() + 6))
     cleanSub:SetWidth(width)
     cleanSub:SetText("Nothing to delete, vendor, put on the auction house, send to an alt, or check.")
     cleanText:Show()
     cleanSub:Show()
-    y = 4 + cleanText:GetStringHeight() + 6 + cleanSub:GetStringHeight() + 12
+    y = y + 4 + cleanText:GetStringHeight() + 6 + cleanSub:GetStringHeight() + 12
   elseif cleanText then
     cleanText:Hide()
     cleanSub:Hide()
@@ -409,45 +490,22 @@ function tab.Draw(page, width)
     r:SetWidth(width)
     r.icon.itemID = e.id
     r.icon.tex:SetTexture(item.icon)
-    r.keep.itemID, r.keep.itemName = e.id, item.name
-    r.keep:SetLabel(e.v.mark and "Kept" or "Keep")
-    r.keep:SetOn(e.v.mark ~= nil)
-    r.delete.itemID = e.id
-    local k = searching and e.v.key or filter
-    local canDelete = e.holding.bags and (k == "DELETE" or k == "VENDOR" or k == "AUCTION" or k == "OPTIONAL" or k == "CALL")
-    r.delete:SetShown(canDelete and true or false)
-    r.keep:ClearAllPoints()
-    r.keep:SetPoint("TOPRIGHT", 0, -8)
-    -- Mark button, with the icon the item shows now (none when it shows no mark).
-    r.mark.itemID, r.mark.itemName = e.id, item.name
-    r.mark:SetWidth(r.mark.fixedWidth)
-    local _, markTex, markColor = ns.MarkForItem(e.id)
-    if markTex then
-      local c = markColor or { 1, 1, 1 }
-      r.mark.icon:SetTexture(markTex)
-      r.mark.icon:SetVertexColor(c[1], c[2], c[3], 1)
-      r.mark.icon:Show()
-    else
-      r.mark.icon:Hide()
-    end
+    r.itemID = e.id
+    ns.PaintChoice(r.choice, e.id, item.name, e.v)
+    r.choice:ClearAllPoints()
+    r.choice:SetPoint("TOPRIGHT", 0, -8)
     r.wowhead.itemID, r.wowhead.itemName = e.id, item.name
     r.wowhead:ClearAllPoints()
-    r.wowhead:SetPoint("RIGHT", r.keep, "LEFT", -4, 0)
-    r.mark:ClearAllPoints()
-    r.mark:SetPoint("RIGHT", r.wowhead, "LEFT", -4, 0)
-    local leftOfKeep = r.mark
-    r.delete:ClearAllPoints()
-    r.delete:SetPoint("RIGHT", leftOfKeep, "LEFT", -4, 0)
+    r.wowhead:SetPoint("RIGHT", r.choice, "LEFT", -4, 0)
     r.where:SetText(where(e.holding))
     r.where:ClearAllPoints()
-    r.where:SetPoint("RIGHT", canDelete and r.delete or leftOfKeep, "LEFT", -10, 0)
+    r.where:SetPoint("RIGHT", r.wowhead, "LEFT", -10, 0)
     r.name:SetText(ns.Hi(item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
     r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
     r.name:ClearAllPoints()
     r.name:SetPoint("TOPLEFT", 38, -12)
     -- Measured, not anchored: the name gets what the buttons and "bags"/"bank" leave.
-    local right = r.keep:GetWidth() + 4 + r.wowhead:GetWidth() + 4 + r.mark.fixedWidth
-      + (canDelete and (r.delete:GetWidth() + 4) or 0) + 10 + S.Measure(where(e.holding), 12) + 10
+    local right = r.choice:GetWidth() + 4 + r.wowhead:GetWidth() + 10 + S.Measure(where(e.holding), 12) + 10
     local avail = width - 38 - right
     r.name:SetWidth(avail)
     local nameH = math.max(15, r.name:GetStringHeight())
