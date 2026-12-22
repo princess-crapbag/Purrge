@@ -215,6 +215,7 @@ function ns.HeadingOutRoute()
             stop.seenI[e.id] = true
             stop.items[#stop.items + 1] = e.v.item.name
           end
+          stop.itemIDs = stop.seenI
           if not stop.seenQ[rel.q.name] then
             stop.seenQ[rel.q.name] = true
             stop.quests[#stop.quests + 1] = { name = rel.q.name, waiting = waitingOn(rel) }
@@ -379,12 +380,23 @@ local function addRow(parent, y, width, e, stayRow)
     r.name:SetPoint("TOPLEFT", 0, -8)
     r.name:SetPoint("RIGHT", r.tag, "LEFT", -10, 0)
     r.qlines = {}
+    -- Hovering the item's row lights it in your bags; the quest lines and buttons on it
+    -- count as the row (IsMouseOver), so moving onto them keeps the light.
+    r:EnableMouse(true)
+    r:SetScript("OnEnter", function(self) if ns.ShowInBags then ns.ShowInBags(self.itemID) end end)
+    r:SetScript("OnLeave", function(self)
+      C_Timer.After(0, function()
+        if not self:IsMouseOver() and ns.HideInBags then ns.HideInBags() end
+      end)
+    end)
     rows[rowCount] = r
   end
   r:SetParent(parent)
   r:ClearAllPoints()
   r:SetPoint("TOPLEFT", 12, -y)
   r:SetWidth(width)
+  r.itemID = e.id
+  ns.PaintItemRow(r)
   r.name:SetText(ns.Hi(e.v.item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
   r.name:SetTextColor(unpack(S.QualityColor(e.v.item.quality)))
   if e.holding.bags then
@@ -578,6 +590,38 @@ end
 local stepBox, skipBox
 local stepRows, legLabels, skipRows = {}, {}, {}
 
+-- The item your mouse is over in your bags or bank: its steps and rows get a gold edge.
+local litItem
+
+local CLEAR = { 0, 0, 0, 0 }
+local function paintRow(r, lit)
+  if r.dragging then return end
+  if lit then S.Box(r, C.hover, C.gold)
+  elseif r.hovered then S.Box(r, C.hover, C.hover)
+  else S.Box(r, CLEAR, CLEAR) end
+end
+
+local function stepLit(r)
+  return litItem and r.stop and r.stop.itemIDs and r.stop.itemIDs[litItem] and true or false
+end
+
+-- An item row's edge: gold while its item is under your mouse in your bags or bank.
+function ns.PaintItemRow(r)
+  if litItem and r.itemID == litItem then
+    S.Box(r, C.hover, C.gold)
+  else
+    S.Box(r, CLEAR, CLEAR)
+  end
+end
+
+-- Called while your mouse is over an item outside Purrge (nil when it leaves).
+function ns.LightHeadingOut(itemID)
+  if itemID == litItem then return end
+  litItem = itemID
+  for _, r in ipairs(stepRows) do if r:IsShown() then paintRow(r, stepLit(r)) end end
+  for _, r in ipairs(rows) do if r:IsShown() then ns.PaintItemRow(r) end end
+end
+
 local function redraw()
   if ns.RefreshRouteMap then ns.RefreshRouteMap() end
   ns.Refresh()
@@ -648,6 +692,7 @@ local function dragUpdate(row)
     if math.abs(cursorY() - drag.startY) < 4 * row:GetEffectiveScale() then return end
     drag.moving = true
     S.Box(row, C.hover, C.gold)
+    row.dragging = true
     GameTooltip:Hide()
   end
   -- Near the top or bottom of the page, scroll it.
@@ -668,7 +713,8 @@ local function dragEnd(row)
   drag = nil
   row:SetScript("OnUpdate", nil)
   insertLine:Hide()
-  S.Box(row, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+  row.dragging = nil
+  paintRow(row, stepLit(row))
   if not d or not d.moving then
     -- A click, not a drag: a TomTom waypoint, as on the map.
     if row.stop and ns.HasTomTom and ns.HasTomTom() and ns.WaypointStop(row.stop) then
@@ -690,6 +736,7 @@ local function dragEnd(row)
 end
 
 local GRIP = 2 -- dot size of the drag grip
+
 
 local function stepRow(i)
   local r = stepRows[i]
@@ -718,7 +765,10 @@ local function stepRow(i)
   r:EnableMouse(true)
   r:SetScript("OnEnter", function(self)
     if drag then return end
-    if self.draggable then S.Box(self, C.hover, C.hover) end
+    self.hovered = self.draggable
+    paintRow(self, stepLit(self))
+    -- Light this stop's items in your open bags and bank.
+    if self.stop.itemIDs and ns.ShowInBags then ns.ShowInBags(self.stop.itemIDs) end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
     GameTooltip:ClearLines()
     GameTooltip:AddLine(ns.StepTitle(self.stop), C.gold[1], C.gold[2], C.gold[3])
@@ -727,7 +777,9 @@ local function stepRow(i)
     GameTooltip:Show()
   end)
   r:SetScript("OnLeave", function(self)
-    if not drag then S.Box(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }) end
+    self.hovered = false
+    if not drag then paintRow(self, stepLit(self)) end
+    if ns.HideInBags then ns.HideInBags() end
     GameTooltip:Hide()
   end)
   r:SetScript("OnMouseDown", function(self, button)
@@ -856,8 +908,8 @@ local function drawSteps(page, y, width)
           row:ClearAllPoints()
           row:SetPoint("TOPLEFT", 12, -inner)
           row:SetWidth(width - 24)
-          S.Box(row, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
           row.stop = stop
+          paintRow(row, stepLit(row))
           local travel = stop.kind ~= nil
           row.draggable = not travel
           for _, t in ipairs(row.grip) do t:SetShown(not travel) end

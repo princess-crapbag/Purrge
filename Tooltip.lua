@@ -52,6 +52,27 @@ local function addLine(tooltip, itemID)
   tooltip:Show()
 end
 
+-- Your mouse on an item outside Purrge (bags, bank): its rows in Heading out light up.
+local function insidePurrge(frame)
+  local w = ns.window
+  while frame do
+    if frame == w then return true end
+    frame = frame.GetParent and frame:GetParent()
+  end
+  return false
+end
+
+local function lightRows(tooltip, itemID)
+  if tooltip ~= GameTooltip or not ns.LightHeadingOut then return end
+  if not (ns.window and ns.window:IsShown()) then return end
+  if insidePurrge(tooltip:GetOwner()) then return end
+  ns.LightHeadingOut(itemID)
+end
+
+GameTooltip:HookScript("OnHide", function()
+  if ns.LightHeadingOut then ns.LightHeadingOut(nil) end
+end)
+
 if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.TooltipDataType then
   TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)
     if tooltip ~= GameTooltip and tooltip ~= ItemRefTooltip then return end
@@ -62,6 +83,7 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum.Too
     end
     pcall(addLine, tooltip, itemID)
     if tooltip == GameTooltip then pcall(ns.WowheadHint, tooltip, itemID) end
+    pcall(lightRows, tooltip, itemID)
   end)
 else
   GameTooltip:HookScript("OnTooltipSetItem", function(tooltip)
@@ -70,6 +92,7 @@ else
       local itemID = C_Item.GetItemInfoInstant(link)
       pcall(addLine, tooltip, itemID)
       pcall(ns.WowheadHint, tooltip, itemID)
+      pcall(lightRows, tooltip, itemID)
     end
   end)
 end

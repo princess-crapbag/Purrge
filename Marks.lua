@@ -413,15 +413,16 @@ local function light(btn)
   return f
 end
 
--- How many open slots it lit.
+-- How many open slots it lit. itemID may be a set, { [itemID] = true }, to light several.
 function ns.ShowInBags(itemID)
   ns.HideInBags()
   local n = 0
   if not itemID then return 0 end
+  local set = type(itemID) == "table" and itemID or { [itemID] = true }
   for btn, id in pairs(slotItems) do
-    if id == itemID and btn:IsVisible() then
+    if set[id] and btn:IsVisible() then
       local f = light(btn)
-      f.itemID = itemID
+      f.itemID = id
       f:Show()
       n = n + 1
     end
