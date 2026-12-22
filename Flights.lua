@@ -322,7 +322,8 @@ function ns.AddFlights(r)
   out.legs = {}
   for li, leg in ipairs(r.legs) do
     local stops = {}
-    for _, stop in ipairs(ordered(leg.stops, fa, fx, fy)) do
+    -- A route in your own order keeps it; else stops in one zone go nearest first.
+    for _, stop in ipairs(r.fixed and leg.stops or ordered(leg.stops, fa, fx, fy)) do
       local a, x, y = spot(stop)
       if a then
         if fa and D.continent[fa] ~= D.continent[a] then

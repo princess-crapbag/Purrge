@@ -110,7 +110,9 @@ function ns.TripNeeds(rel)
   local set = chosen()
   if not next(set) then return nil end
   if ns.Skips()[rel.q.name] then return false end
-  for _, area in ipairs(rel.places) do if set[area] then return true end end
+  for _, area in ipairs(rel.places) do
+    if set[area] and not ns.RouteSkips()[area .. "|" .. (ns.StopPerson(rel, area) or "")] then return true end
+  end
   for _, area in ipairs(rel.places) do
     for _, n in ipairs(Q.Neighbors(area)) do if set[n] then return nil end end
   end
@@ -136,10 +138,50 @@ local function toggleStay(itemID)
   ns.window:Redraw()
 end
 
+-- Route steps, per character: your own order of stops ({key, ...}) and the steps you
+-- skipped ({ [key] = {label, items} }). Both end with the trip, like Keep in bags.
+local function perChar(field)
+  ns.db.ui[field] = ns.db.ui[field] or {}
+  local all = ns.db.ui[field]
+  local mine = all[ns.CharName()] or {}
+  all[ns.CharName()] = mine
+  return mine
+end
+
+function ns.RouteOrder()
+  local mine = perChar("routeOrder")
+  if #mine > 0 and not next(chosen()) then wipe(mine) end
+  return mine
+end
+
+function ns.RouteSkips()
+  local mine = perChar("routeSkip")
+  if next(mine) and not next(chosen()) then wipe(mine) end
+  return mine
+end
+
+-- One stop per person you hand things to in a place, else one for the place itself.
+-- Returns its key ("area|person"), and the person and where they stand when known.
+local function stopFor(rel, area)
+  local fin = Q.Finisher(rel.q)
+  local person = Q.InLog(rel.q.id) and fin and fin.area == area and fin.x and fin.name
+  return area .. "|" .. (person or ""), person, fin
+end
+
+function ns.StopPerson(rel, area) local _, person = stopFor(rel, area) return person end
+
+-- Whether a quest's place is on the route: picked, and its stop not skipped.
+local function onRoute(rel, area)
+  if not chosen()[area] then return false end
+  return not ns.RouteSkips()[(stopFor(rel, area))]
+end
+
 -- Clear route: turn off every place picked, and what you kept in your bags for it.
 function ns.ClearHeadingOut()
   wipe(chosen())
   wipe(ns.Staying())
+  wipe(perChar("routeOrder"))
+  wipe(perChar("routeSkip"))
   ns.Refresh()
 end
 
@@ -148,19 +190,18 @@ end
 -- zone you also picked, or where you are, when there are two.
 function ns.HeadingOutRoute()
   local set = chosen()
+  local skips = ns.RouteSkips()
   -- One stop per person you hand things to ("Kernda, Felwood"), for every quest in your
   -- log; a quest you haven't started, or whose hand-in Purrge can't place, gets its zone.
   local byArea, byKey = {}, {}
   for _, e in ipairs(ns.PendingQuestItems()) do
     for _, rel in ipairs(e.quests) do
       for _, area in ipairs(placesOf(rel)) do
-        if set[area] then
-          local fin = Q.Finisher(rel.q)
-          local person = Q.InLog(rel.q.id) and fin and fin.area == area and fin.x and fin.name
-          local key = area .. "|" .. (person or "")
+        local key, person, fin = stopFor(rel, area)
+        if set[area] and not skips[key] then
           local stop = byKey[key]
           if not stop then
-            stop = { area = area, items = {}, quests = {}, seenQ = {}, seenI = {} }
+            stop = { key = key, area = area, items = {}, quests = {}, seenQ = {}, seenI = {} }
             if person then
               stop.who, stop.x, stop.y = person, fin.x, fin.y
               stop.label = person .. ", " .. Q.ZoneName(area)
@@ -201,7 +242,70 @@ function ns.HeadingOutRoute()
       list[#list + 1] = stop
     end
   end
-  return { legs = ns.OrderStops(list) }
+  local legs = ns.OrderStops(list)
+  local order = ns.RouteOrder()
+  if #order == 0 then return { legs = legs } end
+  -- Your own order: the stops you placed, in your order, then any new ones as Purrge
+  -- would order them. A leg is each run of stops on one continent.
+  local at, flat, cont = {}, {}, {}
+  for i, key in ipairs(order) do at[key] = i end
+  for _, leg in ipairs(legs) do
+    for _, stop in ipairs(leg.stops) do
+      flat[#flat + 1] = stop
+      cont[stop] = leg.continent
+    end
+  end
+  for i, stop in ipairs(flat) do stop.default = i end
+  table.sort(flat, function(a, b)
+    local x, y = at[a.key], at[b.key]
+    if x and y then return x < y end
+    if x or y then return x ~= nil end
+    return a.default < b.default
+  end)
+  local out = {}
+  for _, stop in ipairs(flat) do
+    local last = out[#out]
+    if last and last.continent == cont[stop] then
+      last.stops[#last.stops + 1] = stop
+    else
+      out[#out + 1] = { continent = cont[stop], stops = { stop } }
+    end
+  end
+  return { legs = out, fixed = true }
+end
+
+-- The route as steps: travel added, skipped flights and crossings taken out, and each
+-- stop numbered as on the world map. A landing shares its flight's number.
+local function travelKey(stop) return stop.kind .. ":" .. stop.label .. ">" .. (stop.toName or "") end
+ns.TravelKey = travelKey
+
+function ns.HeadingOutSteps()
+  local r = ns.HeadingOutRoute()
+  if ns.AddFlights then r = ns.AddFlights(r) end
+  local skips = ns.RouteSkips()
+  local n = 0
+  for _, leg in ipairs(r.legs) do
+    local stops, dropLand = {}, false
+    for _, stop in ipairs(leg.stops) do
+      if stop.kind == "land" and dropLand then
+        dropLand = false
+      else
+        dropLand = false
+        if stop.kind == "fly" or stop.kind == "cross" then
+          stop.key = travelKey(stop)
+          if skips[stop.key] then dropLand = stop.kind == "fly" stop = nil end
+        end
+        if stop then
+          if stop.kind ~= "land" then n = n + 1 end
+          stop.step = n
+          stops[#stops + 1] = stop
+        end
+      end
+    end
+    leg.stops = stops
+  end
+  r.steps = n
+  return r
 end
 
 local chips, rows, sections = {}, {}, {}
@@ -466,6 +570,414 @@ local function drawSkipped(page, y, width, items)
   return y + inner + 6 + 8
 end
 
+---------------------------------------------------------------------------
+-- Your route, step by step: numbered as on the world map, each with Skip, and stops
+-- you can drag into your own order.
+---------------------------------------------------------------------------
+
+local stepBox, skipBox
+local stepRows, legLabels, skipRows = {}, {}, {}
+
+local function redraw()
+  if ns.RefreshRouteMap then ns.RefreshRouteMap() end
+  ns.Refresh()
+  if ns.window and ns.window:IsShown() then ns.window:Redraw() end
+end
+
+local function skipStep(stop)
+  local items
+  if not stop.kind and stop.items and #stop.items > 0 then items = table.concat(stop.items, ", ") end
+  ns.RouteSkips()[stop.key] = { label = ns.StepTitle(stop), items = items }
+  redraw()
+end
+
+local function bringBack(key)
+  if key then ns.RouteSkips()[key] = nil else wipe(ns.RouteSkips()) end
+  redraw()
+end
+
+-- What a step says: "Kernda, Felwood", "Fly Everlook → Talonbranch Glade, Felwood".
+local function short(name) return (name:gsub(",.*$", "")) end
+function ns.StepTitle(stop)
+  if stop.kind == "fly" then
+    return "Fly " .. short(stop.label:gsub("^Fly from ", "")) .. " → " .. stop.toName
+  elseif stop.kind == "cross" then
+    return (stop.ride == "zeppelin" and "Zeppelin " or "Boat ") .. short(stop.label:gsub("^%a+ from ", "")) .. " → " .. stop.toName
+  elseif stop.kind == "land" then
+    return stop.label
+  end
+  return stop.label or (stop.who .. ", " .. Q.ZoneName(stop.area))
+end
+
+-- Dragging: the stop being moved, and where it would land.
+local drag
+local insertLine
+
+local function cursorY()
+  local _, y = GetCursorPosition()
+  return y
+end
+
+-- The gap the cursor is over: before the first stop row whose middle is below it.
+local function dropIndex()
+  local y = cursorY()
+  local list = drag.rows
+  for i, r in ipairs(list) do
+    local _, mid = r:GetCenter()
+    if mid and y > mid * r:GetEffectiveScale() then return i end
+  end
+  return #list + 1
+end
+
+local function placeInsert(i)
+  local list = drag.rows
+  insertLine:ClearAllPoints()
+  if list[i] then
+    insertLine:SetPoint("BOTTOMLEFT", list[i], "TOPLEFT", 0, -1)
+    insertLine:SetPoint("BOTTOMRIGHT", list[i], "TOPRIGHT", 0, -1)
+  else
+    insertLine:SetPoint("TOPLEFT", list[#list], "BOTTOMLEFT", 0, 1)
+    insertLine:SetPoint("TOPRIGHT", list[#list], "BOTTOMRIGHT", 0, 1)
+  end
+  insertLine:Show()
+end
+
+local function dragUpdate(row)
+  if not drag then return end
+  if not drag.moving then
+    if math.abs(cursorY() - drag.startY) < 4 * row:GetEffectiveScale() then return end
+    drag.moving = true
+    S.Box(row, C.hover, C.gold)
+    GameTooltip:Hide()
+  end
+  -- Near the top or bottom of the page, scroll it.
+  local w = ns.window
+  if w and w.scroll then
+    local sc = w.scroll:GetEffectiveScale()
+    local y = cursorY() / sc
+    local top, bottom = w.scroll:GetTop(), w.scroll:GetBottom()
+    if top and y > top - 24 then w.ScrollTo(w.scroll:GetVerticalScroll() - 8)
+    elseif bottom and y < bottom + 24 then w.ScrollTo(w.scroll:GetVerticalScroll() + 8) end
+  end
+  drag.target = dropIndex()
+  placeInsert(drag.target)
+end
+
+local function dragEnd(row)
+  local d = drag
+  drag = nil
+  row:SetScript("OnUpdate", nil)
+  insertLine:Hide()
+  S.Box(row, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+  if not d or not d.moving then
+    -- A click, not a drag: a TomTom waypoint, as on the map.
+    if row.stop and ns.HasTomTom and ns.HasTomTom() and ns.WaypointStop(row.stop) then
+      ns.Print("Waypoint set: " .. ns.StepTitle(row.stop) .. ".")
+    end
+    return
+  end
+  local keys = {}
+  for _, r in ipairs(d.rows) do keys[#keys + 1] = r.stop.key end
+  local from, to = d.index, d.target
+  if to == from or to == from + 1 then return end
+  local key = table.remove(keys, from)
+  if to > from then to = to - 1 end
+  table.insert(keys, to, key)
+  local order = ns.RouteOrder()
+  wipe(order)
+  for i, k in ipairs(keys) do order[i] = k end
+  redraw()
+end
+
+local GRIP = 2 -- dot size of the drag grip
+
+local function stepRow(i)
+  local r = stepRows[i]
+  if r then return r end
+  r = CreateFrame("Frame")
+  r.line = r:CreateTexture(nil, "ARTWORK")
+  r.line:SetColorTexture(unpack(C.line))
+  r.line:SetPoint("TOPLEFT")
+  r.line:SetPoint("TOPRIGHT")
+  r.line:SetHeight(1)
+  r.chip = CreateFrame("Frame", nil, r)
+  r.num = S.Text(r.chip, 12)
+  r.num:SetPoint("CENTER", 0, 0)
+  r.num:SetWordWrap(false)
+  r.grip = {}
+  for k = 1, 6 do
+    local t = r:CreateTexture(nil, "ARTWORK")
+    t:SetColorTexture(unpack(C.dim))
+    t:SetSize(GRIP, GRIP)
+    t:SetPoint("TOPLEFT", 2 + ((k - 1) % 2) * 4, -(9 + math.floor((k - 1) / 2) * 4))
+    r.grip[k] = t
+  end
+  r.title = S.Text(r, 13)
+  r.sub = S.Text(r, 12, C.dim)
+  r.skip = S.Button(r, "Skip", function(self) skipStep(self.stop) end, 12)
+  r:EnableMouse(true)
+  r:SetScript("OnEnter", function(self)
+    if drag then return end
+    if self.draggable then S.Box(self, C.hover, C.hover) end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:ClearLines()
+    GameTooltip:AddLine(ns.StepTitle(self.stop), C.gold[1], C.gold[2], C.gold[3])
+    if self.draggable then GameTooltip:AddLine("Drag to change the order.", 1, 1, 1) end
+    if ns.HasTomTom and ns.HasTomTom() then GameTooltip:AddLine("Click for a TomTom waypoint here.", C.dim[1], C.dim[2], C.dim[3]) end
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function(self)
+    if not drag then S.Box(self, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }) end
+    GameTooltip:Hide()
+  end)
+  r:SetScript("OnMouseDown", function(self, button)
+    if button ~= "LeftButton" then return end
+    if not self.draggable then
+      drag = { rows = {}, index = 0, startY = cursorY() }
+    else
+      drag = { rows = self.dragRows, index = self.dragIndex, startY = cursorY() }
+    end
+    self:SetScript("OnUpdate", self.draggable and dragUpdate or nil)
+  end)
+  r:SetScript("OnMouseUp", function(self) dragEnd(self) end)
+  r:SetScript("OnHide", function(self)
+    if drag and drag.rows == self.dragRows then drag = nil self:SetScript("OnUpdate", nil) if insertLine then insertLine:Hide() end end
+  end)
+  stepRows[i] = r
+  return r
+end
+
+local function legLabel(i)
+  local t = legLabels[i]
+  if not t then t = S.Text(stepBox, 12, C.dim) t:SetWordWrap(false) legLabels[i] = t end
+  return t
+end
+
+-- What a stop is for, under its name: its quests, then the items you bring.
+local function stopDetails(stop)
+  local qs = {}
+  for _, q in ipairs(stop.quests or {}) do qs[#qs + 1] = q.name end
+  local text = table.concat(qs, "; ")
+  if stop.items and #stop.items > 0 then
+    text = text .. (text ~= "" and "  ·  " or "") .. table.concat(stop.items, ", ")
+  end
+  return text
+end
+
+local function drawSteps(page, y, width)
+  if not stepBox then
+    stepBox = CreateFrame("Frame", nil, page)
+    stepBox.title = S.Text(stepBox, 14, C.gold)
+    stepBox.title:SetWordWrap(false)
+    stepBox.title:SetPoint("TOPLEFT", 12, -10)
+    stepBox.fold = S.Button(stepBox, "Hide steps", function()
+      ns.db.ui.stepsFolded = not ns.db.ui.stepsFolded or nil
+      ns.window:Redraw()
+    end, 12)
+    stepBox.fold:SetPoint("TOPRIGHT", -10, -6)
+    stepBox.reset = S.Button(stepBox, "Purrge's order", function()
+      wipe(ns.RouteOrder())
+      redraw()
+    end, 12)
+    stepBox.reset.tip = "Puts the stops back in the order Purrge picks: from where you are, zone to zone."
+    stepBox.reset:SetPoint("RIGHT", stepBox.fold, "LEFT", -6, 0)
+    stepBox.intro = S.Text(stepBox, 12, C.dim)
+    insertLine = stepBox:CreateTexture(nil, "OVERLAY")
+    insertLine:SetColorTexture(unpack(C.gold))
+    insertLine:SetHeight(2)
+    insertLine:Hide()
+  end
+  local box = stepBox
+  box:SetParent(page)
+  box:ClearAllPoints()
+  box:SetPoint("TOPLEFT", 0, -y)
+  box:SetWidth(width)
+  S.Box(box, C.panel, C.line)
+  for _, r in ipairs(stepRows) do r:Hide() end
+  for _, t in ipairs(legLabels) do t:Hide() end
+
+  local r = ns.HeadingOutSteps()
+  local folded = ns.db.ui.stepsFolded
+  local custom = #ns.RouteOrder() > 0
+  box.title:SetText("Your route · " .. r.steps .. (r.steps == 1 and " step" or " steps"))
+  box.fold:SetLabel(folded and "Show steps" or "Hide steps")
+  box.reset:SetShown(custom and not folded)
+  box.title:SetPoint("RIGHT", (custom and not folded) and box.reset or box.fold, "LEFT", -10, 0)
+  if folded or r.steps == 0 then
+    box.intro:Hide()
+    local h = 36
+    if r.steps == 0 then
+      box.intro:Show()
+      box.intro:ClearAllPoints()
+      box.intro:SetPoint("TOPLEFT", 12, -36)
+      box.intro:SetWidth(width - 24)
+      box.intro:SetText("Every stop is skipped. Bring one back below.")
+      h = 36 + box.intro:GetStringHeight() + 10
+    end
+    box:SetHeight(h)
+    box:Show()
+    return y + h + 8
+  end
+
+  box.intro:Show()
+  box.intro:ClearAllPoints()
+  box.intro:SetPoint("TOPLEFT", 12, -36)
+  box.intro:SetWidth(width - 24)
+  box.intro:SetText("Numbers match the pins on your world map. Drag a stop to change the order. Skip takes a step off the route and the map; a skipped stop's items can go in the bank.")
+  local inner = 36 + box.intro:GetStringHeight() + 8
+
+  local chipW = S.Measure(tostring(r.steps), 12) + 12
+  chipW = math.max(chipW, 24)
+  local skipW = S.Measure("Skip", 12) + 20
+  local textX = 10 + chipW + 10
+  local textW = width - 24 - textX - skipW - 10
+  -- Stops you can drag, in route order; flights follow from them.
+  local dragRows = {}
+  local n, nl = 0, 0
+  local legs = 0
+  for _, leg in ipairs(r.legs) do if #leg.stops > 0 then legs = legs + 1 end end
+  for _, leg in ipairs(r.legs) do
+    if #leg.stops > 0 then
+      if legs > 1 then
+        nl = nl + 1
+        local t = legLabel(nl)
+        t:ClearAllPoints()
+        t:SetPoint("TOPLEFT", 12, -(inner + 2))
+        t:SetWidth(width - 24)
+        t:SetText(leg.continent)
+        t:Show()
+        inner = inner + 20
+      end
+      for _, stop in ipairs(leg.stops) do
+        if stop.kind ~= "land" then
+          n = n + 1
+          local row = stepRow(n)
+          row:SetParent(box)
+          row:ClearAllPoints()
+          row:SetPoint("TOPLEFT", 12, -inner)
+          row:SetWidth(width - 24)
+          S.Box(row, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+          row.stop = stop
+          local travel = stop.kind ~= nil
+          row.draggable = not travel
+          for _, t in ipairs(row.grip) do t:SetShown(not travel) end
+          row.chip:ClearAllPoints()
+          row.chip:SetPoint("TOPLEFT", 10, -6)
+          row.chip:SetSize(chipW, 18)
+          local c = travel and C.teal or C.gold
+          S.Box(row.chip, c, c)
+          row.num:SetTextColor(0.106, 0.078, 0.031, 1)
+          row.num:SetText(tostring(stop.step))
+          local title = ns.StepTitle(stop)
+          if stop.who and stop.x and not travel then
+            title = title .. "  |cff9d978a" .. math.floor(stop.x + 0.5) .. ", " .. math.floor(stop.y + 0.5) .. "|r"
+          end
+          row.title:ClearAllPoints()
+          row.title:SetPoint("TOPLEFT", textX, -7)
+          row.title:SetWidth(textW)
+          row.title:SetText(title)
+          local h = 7 + row.title:GetStringHeight()
+          local details = not travel and stopDetails(stop) or ""
+          if details ~= "" then
+            row.sub:Show()
+            row.sub:ClearAllPoints()
+            row.sub:SetPoint("TOPLEFT", textX, -(h + 3))
+            row.sub:SetWidth(textW)
+            row.sub:SetText(details)
+            h = h + 3 + row.sub:GetStringHeight()
+          else
+            row.sub:Hide()
+          end
+          h = math.max(h + 8, 30)
+          row.skip.stop = stop
+          row.skip:SetWidth(skipW)
+          row.skip.tip = travel and "Ride this stretch instead. The route won't add another flight here."
+            or "Takes this stop off the route and the map. Its items move to the ones that could go in the bank."
+          row.skip:ClearAllPoints()
+          row.skip:SetPoint("TOPRIGHT", 0, -4)
+          row:SetHeight(h)
+          row:Show()
+          if not travel then
+            dragRows[#dragRows + 1] = row
+            row.dragIndex = #dragRows
+          end
+          inner = inner + h
+        end
+      end
+    end
+  end
+  for _, row in ipairs(dragRows) do row.dragRows = dragRows end
+  inner = inner + 6
+  box:SetHeight(inner)
+  box:Show()
+  return y + inner + 8
+end
+
+-- Skipped steps, with Bring back.
+local function drawStepSkips(page, y, width)
+  local skips = ns.RouteSkips()
+  -- A stop whose place you unpicked is no longer skipped: it isn't on the route at all.
+  local set = chosen()
+  for key in pairs(skips) do
+    local area = tonumber(key:match("^(%d+)|"))
+    if area and not set[area] then skips[key] = nil end
+  end
+  local keys = {}
+  for key in pairs(skips) do keys[#keys + 1] = key end
+  if not skipBox then
+    skipBox = CreateFrame("Frame", nil, page)
+    skipBox.title = S.Text(skipBox, 14, C.grey)
+    skipBox.title:SetWordWrap(false)
+    skipBox.title:SetPoint("TOPLEFT", 12, -10)
+    skipBox.all = S.Button(skipBox, "Bring all back", function() bringBack(nil) end, 12)
+    skipBox.all:SetPoint("TOPRIGHT", -10, -6)
+    skipBox.title:SetPoint("RIGHT", skipBox.all, "LEFT", -10, 0)
+  end
+  local box = skipBox
+  for _, r in ipairs(skipRows) do r:Hide() end
+  if #keys == 0 then box:Hide() return y end
+  table.sort(keys, function(a, b) return skips[a].label < skips[b].label end)
+  box:SetParent(page)
+  box:ClearAllPoints()
+  box:SetPoint("TOPLEFT", 0, -y)
+  box:SetWidth(width)
+  S.Box(box, C.panel, C.line)
+  box.title:SetText("Skipped steps · " .. #keys)
+  local backW = S.Measure("Bring back", 12) + 20
+  local inner = 38
+  for i, key in ipairs(keys) do
+    local r = skipRows[i]
+    if not r then
+      r = CreateFrame("Frame", nil, box)
+      r.line = r:CreateTexture(nil, "ARTWORK")
+      r.line:SetColorTexture(unpack(C.line))
+      r.line:SetPoint("TOPLEFT")
+      r.line:SetPoint("TOPRIGHT")
+      r.line:SetHeight(1)
+      r.back = S.Button(r, "Bring back", function(self) bringBack(self.key) end, 12)
+      r.back:SetPoint("TOPRIGHT", 0, -6)
+      r.text = S.Text(r, 12, C.dim)
+      r.text:SetPoint("TOPLEFT", 0, -8)
+      skipRows[i] = r
+    end
+    r:SetParent(box)
+    r.back.key = key
+    r.back:SetWidth(backW)
+    local s = skips[key]
+    r.text:SetWidth(width - 24 - backW - 10)
+    r.text:SetText(ns.Hi(s.label) .. (s.items and ("|n|cff9d978a" .. s.items .. "|r") or ""))
+    local h = math.max(r.text:GetStringHeight(), 18) + 14
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 12, -inner)
+    r:SetSize(width - 24, h)
+    r:Show()
+    inner = inner + h
+  end
+  box:SetHeight(inner + 6)
+  box:Show()
+  return y + inner + 6 + 8
+end
+
 function tab.Draw(page, width)
   rowCount = 0
   local items = ns.PendingQuestItems()
@@ -576,9 +1088,15 @@ function tab.Draw(page, width)
   y = y + S.Flow(buttons, page, width, 0, y, 4) + 14
   if next(set) then
     y = y + ns.RouteMapButton(page, "headout", 0, y) + 14
-  elseif page.routeMapButton then
-    page.routeMapButton:Hide()
-    if page.clearRouteButton then page.clearRouteButton:Hide() end
+    y = drawSteps(page, y, width)
+    y = drawStepSkips(page, y, width)
+  else
+    if page.routeMapButton then
+      page.routeMapButton:Hide()
+      if page.clearRouteButton then page.clearRouteButton:Hide() end
+    end
+    if stepBox then stepBox:Hide() end
+    if skipBox then skipBox:Hide() end
   end
 
   -- Say before you set out which quests on this route can't be handed in yet.
@@ -653,8 +1171,10 @@ function tab.Draw(page, width)
       -- Not shown while searching; the buttons move only what's shown.
     else
     local here, nearby = false, false
-    for _, area in ipairs(e.placeList) do
-      if set[area] then here = true elseif near[area] then nearby = true end
+    for _, rel in ipairs(e.quests) do
+      for _, area in ipairs(placesOf(rel)) do
+        if onRoute(rel, area) then here = true elseif near[area] and not set[area] then nearby = true end
+      end
     end
     if here then
       if e.holding.bags then bring[#bring + 1] = e else grab[#grab + 1] = e end

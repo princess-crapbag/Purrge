@@ -82,10 +82,14 @@ local function route()
   if cached == nil then
     local which = ns.RouteMapShown()
     local r
-    if which == "turnin" and ns.TurnInRoute then r = ns.TurnInRoute()
-    elseif which == "headout" and ns.HeadingOutRoute then r = ns.HeadingOutRoute() end
-    -- On the map, the route also says where to catch a flight.
-    if r and ns.AddFlights then r = ns.AddFlights(r) end
+    if which == "turnin" and ns.TurnInRoute then
+      r = ns.TurnInRoute()
+      -- On the map, the route also says where to catch a flight.
+      if r and ns.AddFlights then r = ns.AddFlights(r) end
+    elseif which == "headout" and ns.HeadingOutSteps then
+      -- Flights already in, with your order and skips, numbered as in the step list.
+      r = ns.HeadingOutSteps()
+    end
     cached = r or false
   end
   return cached or nil
@@ -369,11 +373,14 @@ local function register()
       placed[#placed + 1] = { px, py }
       return px + k * 28 / (w * scale), py
     end
-    local n, firstPin = 0, nil
+    -- n is the number on the pin: a landing shares its flight's. idx counts every pin,
+    -- so the line joins each pin to the one before it.
+    local n, idx, firstPin = 0, 0, nil
     for _, leg in ipairs(r.legs or {}) do
       local prev
       for i, stop in ipairs(leg.stops) do
-        n = n + 1
+        idx = idx + 1
+        if stop.kind ~= "land" then n = n + 1 end
         local m, x, y = stopPoint(stop, zones)
         local px, py
         if m then px, py = project(m, x, y, mapID) end
@@ -393,11 +400,11 @@ local function register()
           if stop.kind == "fly" and nextStop and nextStop.kind == "land" then nextStop = after(nli, nsi) end
           local p = map:AcquirePin(PIN, { stop = stop, n = n, x = px, y = py, nextStop = nextStop, nextN = n + 1 })
           firstPin = firstPin or p
-          if prev and prev.n == n - 1 then
+          if prev and prev.idx == idx - 1 then
             segments[#segments + 1] = { prev.x, prev.y, px, py, prev.travel }
           end
           -- The line out of a flight or a crossing is teal: you're riding, not walking.
-          prev = { n = n, x = px, y = py, travel = stop.kind == "fly" or stop.kind == "cross" }
+          prev = { idx = idx, x = px, y = py, travel = stop.kind == "fly" or stop.kind == "cross" }
         else
           prev = nil
         end
