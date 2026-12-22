@@ -157,6 +157,20 @@ function ns.ChoiceOptions(anchor, itemID, itemName)
   local qtex, qcolor = ns.MarkLook("notstarted")
   options[#options + 1] = { label = "For a quest…", note = tag and tag.q.name or nil, tex = qtex, color = qcolor,
     selected = tag ~= nil, run = function() ns.OpenQuestPicker(anchor, itemID) end }
+  -- Skip for good, for the war effort and other repeatable hand-ins this item is for.
+  local warN, other = 0, nil
+  for _, r in ipairs(ns.Quests.ForItem(itemID)) do
+    if ns.IsWarEffort(r.q) then warN = warN + 1
+    elseif not other and ns.CanSkipForGood(r.q) and ns.Quests.Status(r.q) ~= "log" then other = r.q end
+  end
+  if warN > 0 then
+    options[#options + 1] = { label = "Skip the war effort for good", note = #ns.WarEffortQuests() .. " quests",
+      tex = M .. "x", color = C.dim, run = function() ns.SkipWarEffortForGood() end }
+  end
+  if other then
+    options[#options + 1] = { label = "Skip " .. other.name .. " for good", tex = M .. "x", color = C.dim,
+      run = function() ns.SkipForGood(other) end }
+  end
   local held = ns.Holdings()[itemID]
   if held and held.bags then
     options[#options + 1] = { sep = true }
@@ -181,10 +195,14 @@ end
 
 -- Open the menu under a button for one item.
 function ns.OpenChoiceMenu(anchor, itemID, itemName)
+  ns.OpenMenu(anchor, itemID, ns.ChoiceOptions(anchor, itemID, itemName))
+end
+
+-- Any small menu of options under a button; key: a click on the same thing closes it.
+function ns.OpenMenu(anchor, key, options)
   if not menu then build() end
-  if menu:IsShown() and menu.itemID == itemID then menu:Hide() return end
-  menu.itemID = itemID
-  local options = ns.ChoiceOptions(anchor, itemID, itemName)
+  if menu:IsShown() and menu.itemID == key then menu:Hide() return end
+  menu.itemID = key
   local width = ns.ChoiceMenuWidth(options)
 
   local y, r, s = PAD, 0, 0

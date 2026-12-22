@@ -21,7 +21,7 @@ end
 local QUEST_FIELDS = {
   "name", "requiredLevel", "questLevel", "requiredRaces", "requiredClasses", "zoneOrSort",
   "preQuestGroup", "preQuestSingle", "exclusiveTo", "finishedBy", "objectives", "sourceItemId",
-  "requiredSourceItems", "startedBy", "nextQuestInChain",
+  "requiredSourceItems", "startedBy", "nextQuestInChain", "specialFlags",
 }
 
 function Q.Init()
@@ -165,6 +165,8 @@ function Q.Info(questID)
   local q = {
     id = questID, name = v[1], reqLevel = v[2] or 0, level = v[3] or 0, races = v[4], classes = v[5],
     zone = v[6], preGroup = v[7], preSingle = v[8], exclusive = v[9], finishedBy = v[10],
+    -- QuestieDB's specialFlags: 1 means you can do it again and again.
+    repeatable = type(v[16]) == "number" and v[16] % 2 == 1 or nil,
   }
   -- A book goes to your own faction's librarian; QuestieDB files them all under Undercity.
   local set = bookQuest[questID]
@@ -208,7 +210,10 @@ function Q.ForItem(itemID)
   local anyAtAll = list ~= nil and next(list) ~= nil
   for questID, how in pairs(list or {}) do
     local q = Q.Info(questID)
-    if q and Q.ForMe(q) then table.insert(out, { q = q, how = how }) end
+    -- A quest you skipped for good (the war effort and the like) doesn't count at all.
+    if q and Q.ForMe(q) and not (ns.SkippedForGood and ns.SkippedForGood(questID)) then
+      table.insert(out, { q = q, how = how })
+    end
   end
   table.sort(out, function(a, b) return a.q.id < b.q.id end)
   return out, anyAtAll
@@ -232,7 +237,8 @@ end
 function Q.Status(q)
   local s = status[q.id]
   if s then return s end
-  if Q.Done(q.id) then s = "done"
+  -- A repeatable quest is never done for good: you can hand it in again.
+  if Q.Done(q.id) and not q.repeatable then s = "done"
   elseif Q.InLog(q.id) then s = "log"
   else
     s = "open"

@@ -341,7 +341,7 @@ local function addRow(parent, y, width, e, stayRow)
   for _, b in ipairs(r.skips) do b:Hide() end
   local staying = stayRow and ns.Staying()[e.id] or false
   local skipW = stayRow and math.max(S.Measure("Keep in bags", 12), S.Measure("Keeping", 12)) + 20
-    or S.Measure("Skip for now", 12) + 20
+    or math.max(S.Measure("Skip for now", 12), S.Measure("Skip…", 12)) + 20
   if stayRow and not r.stay then
     r.stay = S.Button(r, "", function(self) toggleStay(self.itemID) end, 12)
     r.stay.outlineOn = true
@@ -375,16 +375,33 @@ local function addRow(parent, y, width, e, stayRow)
       line:SetPoint("TOPLEFT", 0, -qy)
       local skip = r.skips[n]
       if not skip then
-        skip = S.Button(r, "Skip for now", function(self) ns.SkipQuest(self.questName, self.rels) end, 12)
-        skip.tip = "Not doing this quest this trip. Its items can go in the bank."
+        skip = S.Button(r, "Skip for now", function(self)
+          if not self.forGood then ns.SkipQuest(self.questName, self.rels) return end
+          -- The war effort and other repeatable hand-ins can be skipped for good too.
+          local q, rels, name = self.q, self.rels, self.questName
+          local options = {
+            { label = "Skip for now", note = "this trip", run = function() ns.SkipQuest(name, rels) end },
+            { label = "Skip for good", note = "everywhere", run = function() ns.SkipForGood(q) end },
+          }
+          if ns.IsWarEffort(q) then
+            options[#options + 1] = { label = "Skip the whole war effort for good", note = #ns.WarEffortQuests() .. " quests",
+              run = function() ns.SkipWarEffortForGood() end }
+          end
+          ns.OpenMenu(self, "skip:" .. q.id, options)
+        end, 12)
         r.skips[n] = skip
       end
-      skip.questName, skip.rels = rel.q.name, e.quests
+      skip.questName, skip.rels, skip.q = rel.q.name, e.quests, rel.q
+      skip.forGood = ns.CanSkipForGood(rel.q)
+      skip:SetLabel(skip.forGood and "Skip…" or "Skip for now")
+      skip.tip = skip.forGood and "Skip it for this trip, or for good: Purrge then stops keeping items for it."
+        or "Not doing this quest this trip. Its items can go in the bank."
       skip:SetWidth(skipW)
       skip:ClearAllPoints()
       skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(qy - 4))
       skip:SetShown(not stayRow)
-      local lh = line:Set(rel.q.id, rel.q.name, (rel.tagged and "you tagged it for this · " or "") .. (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
+      local tags = ns.QuestTags(rel.q, true)
+      local lh = line:Set(rel.q.id, rel.q.name, (tags and (tags .. " · ") or "") .. (rel.tagged and "you tagged it for this · " or "") .. (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
       qy = qy + math.max(lh, 18) + 8
       -- What's left before you can hand it in, so you know before you set out.
       r.waits = r.waits or {}

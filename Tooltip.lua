@@ -37,6 +37,8 @@ local function addLine(tooltip, itemID)
     for _, rel in ipairs(v.rels) do
       local st = ns.Quests.Status(rel.q)
       if st == "log" or st == "open" then
+        local tags = ns.QuestTags and ns.QuestTags(rel.q, true)
+        if tags then tooltip:AddLine(rel.q.name .. " · " .. tags, 0.62, 0.59, 0.54, true) end
         local fin = ns.Quests.Finisher(rel.q)
         local zone = ns.Quests.NormalizeArea(rel.q.zone)
         local text = zone and ns.Quests.ZoneName(zone) or nil

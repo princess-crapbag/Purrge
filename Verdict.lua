@@ -542,6 +542,39 @@ function ns.Verdict(itemID, holding)
 
   local v = { item = item, count = count, gear = item.gear }
   local qKey, qWhy, rels, live = questVerdict(itemID, classID, count)
+  -- Trade goods a step of your Tier 0.5 chain still needs (Dark Runes and the like):
+  -- the quest check leaves trade goods alone, but these are kept, and said why.
+  if not qKey and Q.Available() then
+    local all = Q.ForItem(itemID)
+    local best
+    for _, r in ipairs(all) do
+      local n = ns.Tier05Step(r.q.id)
+      local st = n and Q.Status(r.q)
+      if n and (st == "log" or st == "open") and r.how ~= "starts" and (not best or n < best.n) then
+        best = { n = n, r = r }
+      end
+    end
+    if best then
+      qKey, qWhy, rels, live = "KEEP", "For " .. best.r.q.name .. ".", all, Q.Status(best.r.q) == "log" and "log" or "open"
+    end
+  end
+  -- Say when a quest it's kept for is a step of your Tier 0.5 chain, or repeatable.
+  if qKey == "KEEP" and rels and qWhy then
+    local t05, rep
+    for _, r in ipairs(rels) do
+      local st = Q.Status(r.q)
+      if st == "log" or st == "open" then
+        local n = ns.Tier05Step(r.q.id)
+        if n and (not t05 or n < t05.n) then t05 = { n = n, name = r.q.name } end
+        if r.q.repeatable and not rep and qWhy:find(r.q.name, 1, true) then rep = r.q.name end
+      end
+    end
+    if t05 then
+      qWhy = qWhy .. " " .. t05.name .. " is step " .. t05.n .. " of " .. ns.TIER05_STEPS .. " of your Tier 0.5 chain."
+    elseif rep then
+      qWhy = qWhy .. " " .. rep .. " is repeatable, so you can hand it in again."
+    end
+  end
   -- Your own tag says which quest it's for; Purrge's guesses don't count then.
   local tag = ns.QuestFor(itemID)
   if tag then

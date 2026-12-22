@@ -20,6 +20,7 @@ Notes.lua
 Tags.lua
 Core.lua
 Quests.lua
+QuestKinds.lua
 Verdict.lua
 Gear.lua
 Choices.lua

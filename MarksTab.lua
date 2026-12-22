@@ -69,9 +69,10 @@ local function hiddenRow(page, i)
 end
 
 -- A rule or suggestion row: the kind of item, what happens, and one button.
-local ruleRows = {}
-local function ruleRow(page, i)
-  local r = ruleRows[i]
+local ruleRows, goodRows = {}, {}
+local function ruleRow(page, i, store)
+  store = store or ruleRows
+  local r = store[i]
   if r then return r end
   r = CreateFrame("Frame", nil, page)
   r.line = r:CreateTexture(nil, "ARTWORK")
@@ -90,7 +91,7 @@ local function ruleRow(page, i)
   r.note = S.Text(r, 12, C.dim)
   r.note:SetWordWrap(false)
   r.note:SetJustifyH("RIGHT")
-  ruleRows[i] = r
+  store[i] = r
   return r
 end
 
@@ -186,6 +187,80 @@ local function drawRules(page, width, y0)
   return y - y0
 end
 
+-- Quests you skip for good: the war effort as one row, then each other quest.
+local goodHead, goodIntro, goodNone
+local function drawSkipsForGood(page, width, y0)
+  goodHead = goodHead or S.Text(page, 14)
+  goodIntro = goodIntro or S.Text(page, 12, C.dim)
+  goodNone = goodNone or S.Text(page, 12, C.dim)
+  local y = y0
+  goodHead:ClearAllPoints()
+  goodHead:SetPoint("TOPLEFT", 0, -y)
+  goodHead:SetText("Quests you skip for good")
+  y = y + goodHead:GetStringHeight() + 6
+  goodIntro:ClearAllPoints()
+  goodIntro:SetPoint("TOPLEFT", 0, -y)
+  goodIntro:SetWidth(width)
+  goodIntro:SetText("Purrge leaves these out everywhere, on all your characters: it stops keeping items for them, and they never "
+    .. "come up in Heading out or Turn-ins. Skip… in Heading out, or an item's menu in Clean up, adds one.")
+  y = y + goodIntro:GetStringHeight() + 8
+
+  local list, war = {}, {}
+  for id, name in pairs(ns.SkipsForGood()) do
+    if name:find("^The Alliance Needs") or name:find("^The Horde Needs") then
+      war[#war + 1] = name
+    else
+      list[#list + 1] = { name = name, note = "", run = function() ns.UnskipForGood(id) end,
+        tip = "Purrge counts this quest again." }
+    end
+  end
+  table.sort(list, function(a, b) return a.name < b.name end)
+  if #war > 0 then
+    table.insert(list, 1, { name = "The war effort", note = #war .. (#war == 1 and " quest" or " quests"),
+      run = function() ns.UnskipWarEffort() end, tip = "Purrge counts every war effort quest again." })
+  end
+  local btnW, noteW = 0, 0
+  for i, e in ipairs(list) do
+    local r = ruleRow(page, i, goodRows)
+    r.button:SetLabel("Bring back")
+    btnW = math.max(btnW, r.button:GetWidth())
+    noteW = math.max(noteW, S.Measure(e.note, 12))
+  end
+  for i, e in ipairs(list) do
+    local r = ruleRow(page, i, goodRows)
+    r:ClearAllPoints()
+    r:SetPoint("TOPLEFT", 0, -y)
+    r:SetSize(width, ROW_H)
+    r.button:SetWidth(btnW)
+    r.button.tip, r.button.run = e.tip, e.run
+    r.what:SetText("")
+    r.what:SetWidth(1)
+    r.what:ClearAllPoints()
+    r.what:SetPoint("RIGHT", r.button, "LEFT", 0, 0)
+    r.note:ClearAllPoints()
+    r.note:SetPoint("RIGHT", r.button, "LEFT", -12, 0)
+    r.note:SetWidth(noteW)
+    r.note:SetText(e.note)
+    r.name:SetWidth(width - btnW - 12 - noteW - 12)
+    r.name:SetText(e.name)
+    r.name:SetTextColor(unpack(C.text))
+    r:Show()
+    y = y + ROW_H
+  end
+  for i = #list + 1, #goodRows do goodRows[i]:Hide() end
+  goodNone:ClearAllPoints()
+  goodNone:SetPoint("TOPLEFT", 0, -y)
+  goodNone:SetWidth(width)
+  if #list == 0 then
+    goodNone:SetText("None. The war effort and other repeatable hand-ins can be skipped for good.")
+    goodNone:Show()
+    y = y + goodNone:GetStringHeight()
+  else
+    goodNone:Hide()
+  end
+  return y - y0
+end
+
 -- The words for a picked mark.
 local function pickLabel(pick)
   if pick.kind == "none" then return "no mark" end
@@ -248,6 +323,7 @@ function tab.Draw(page, width)
 
   local y = my + 20
   y = y + drawRules(page, width, y) + 20
+  y = y + drawSkipsForGood(page, width, y) + 20
   if not intro then
     marksHead = S.Text(page, 14)
     marksHead:SetText("Bag marks")

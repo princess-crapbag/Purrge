@@ -461,6 +461,8 @@ local function joinNames(list) return table.concat(list, ", ") end
 -- What a quest line says after its name.
 local function questDetails(q, which)
   local parts = {}
+  local tags = q.id and ns.QuestTags(Q.Info(q.id), true)
+  if tags then parts[1] = tags end
   if which == "turnin" then
     local hands, inBank = {}, {}
     for _, it in ipairs(q.items or {}) do
@@ -468,7 +470,7 @@ local function questDetails(q, which)
     end
     if #hands > 0 then parts[#parts + 1] = "hand in " .. joinNames(hands) end
     if #inBank > 0 then parts[#parts + 1] = "|cffff9f2etake " .. joinNames(inBank) .. " out of the bank first|r" end
-    if #parts == 0 then parts[1] = "ready to hand in" end
+    if #parts == (tags and 1 or 0) then parts[#parts + 1] = "ready to hand in" end
   else
     local items = q.items or {}
     if q.inLog then
