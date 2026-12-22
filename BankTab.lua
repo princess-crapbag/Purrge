@@ -93,8 +93,9 @@ local function openMenu(anchor)
     r.name:SetTextColor(unpack(picked and C.accent or C.text))
     r.note:SetText(t and fmtTime(t) or "not saved yet")
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 1, -y)
-    r:SetWidth(w - 2)
+    local px = S.Px(menu)
+    r:SetPoint("TOPLEFT", px, -y)
+    r:SetWidth(w - 2 * px)
     r:Show()
     y = y + 22
   end
@@ -211,8 +212,7 @@ local function gearRow(card, i)
   r.edge = r:CreateTexture(nil, "ARTWORK")
   r.edge:SetSize(GICON, GICON)
   r.icon = r:CreateTexture(nil, "ARTWORK", nil, 1)
-  r.icon:SetSize(GICON - 2, GICON - 2)
-  r.icon:SetPoint("CENTER", r.edge, "CENTER")
+  S.Inset(r.icon, 1, r.edge)
   r.name = S.Text(r, 13)
   r.sub = S.Text(r, 12, C.dim)
   r.lv1, r.lv2 = lvBox(r), lvBox(r)
@@ -232,14 +232,13 @@ local function gearCard(page, i)
   if c then return c end
   c = CreateFrame("Frame", nil, page)
   S.Box(c, CARD_FILL, C.line)
-  c.headFill = c:CreateTexture(nil, "BACKGROUND", nil, 2)
-  c.headFill:SetColorTexture(unpack(HEAD_FILL))
-  c.headFill:SetPoint("TOPLEFT", 1, -1)
-  c.headFill:SetPoint("TOPRIGHT", -1, -1)
-  c.headFill:SetHeight(HEAD_H - 1)
+  -- Rounded like the card, and taller than the heading: the first row covers its lower corners.
+  c.headFill = S.Rounded(c, "BACKGROUND", 2)
+  c.headFill:SetVertexColor(unpack(HEAD_FILL))
+  c.headFill:SetHeight(HEAD_H + 3)
   c.edge = c:CreateTexture(nil, "ARTWORK")
-  c.edge:SetPoint("TOPLEFT", 1, -1)
-  c.edge:SetSize(3, HEAD_H - 1)
+  c.edge:SetHeight(HEAD_H - 4)
+  S.ThinW(c.edge, 3)
   c.title = S.Text(c, 13)
   c.title:SetWordWrap(false)
   c.title:SetPoint("LEFT", c, "TOPLEFT", PAD + 2, -HEAD_H / 2)
@@ -413,7 +412,7 @@ local function drawGear(page, width, list, y)
         c.button.tip, c.button.run = tip, run
       end
 
-      local cy = HEAD_H
+      local cy, px = HEAD_H, S.Px(c)
       for i, it in ipairs(items) do
         local r = gearRow(c, i)
         r.itemID = it.id
@@ -463,17 +462,21 @@ local function drawGear(page, width, list, y)
         end
         S.Stripe(r, i)
         r:ClearAllPoints()
-        r:SetPoint("TOPLEFT", 1, -cy)
-        r:SetSize(width - 2, rowH)
+        r:SetPoint("TOPLEFT", px, -cy)
+        r:SetSize(width - 2 * px, rowH)
         r:Show()
         cy = cy + rowH
       end
       for i = #items + 1, #c.rows do c.rows[i]:Hide() end
       c:ClearAllPoints()
       c:SetPoint("TOPLEFT", 0, -y)
-      c:SetSize(width, cy + 1)
+      c:SetSize(width, cy + 4) -- the last row stops short of the rounded corners
+      -- Inside the border, so neither the heading nor the rows paint over it.
+      c.headFill:SetPoint("TOPLEFT", px, -px)
+      c.headFill:SetPoint("TOPRIGHT", -px, -px)
+      c.edge:SetPoint("TOPLEFT", px, -4)
       c:Show()
-      y = y + cy + 1 + 10
+      y = y + cy + 4 + 10
     end
   end
   for i = nCards + 1, #(page.gearCards or {}) do page.gearCards[i]:Hide() end

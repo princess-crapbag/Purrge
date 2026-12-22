@@ -567,7 +567,7 @@ function tab.Draw(page, width)
     for area in pairs(set) do if not count[area] then picked[#picked + 1] = Q.ZoneName(area) end end
     local nearN = 0
     for area in pairs(near) do if count[area] then nearN = nearN + 1 end end
-    local names = table.concat(picked, ", ", 1, math.min(#picked, 3)) .. (#picked > 3 and (" +" .. (#picked - 3)) or "")
+    local names = table.concat(picked, ", ", 1, math.min(#picked, 3)) .. (#picked > 3 and (" and " .. (#picked - 3) .. (#picked == 4 and " other" or " others")) or "")
     intro:SetText("Going to " .. (#picked == 1 and "" or (#picked .. " places: ")) .. S.Paint(names, C.text)
       .. (nearN > 0 and S.Paint(" · " .. nearN .. " more on the way", C.teal) or ""))
   end

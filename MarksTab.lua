@@ -488,6 +488,7 @@ local function drawGeneral(p, width)
     p.alt = S.Dropdown(p, function(self) ns.OpenAltPicker(self) end)
     p.key = S.Button(p, "", function(self)
       self:SetLabel("Press a key…")
+      p.reset:Hide() -- the longer words need its room; the redraw brings it back
       self:SetOn(true)
       ns.CaptureKey(function(key)
         if key then ns.db.ui.wowheadKey = key end

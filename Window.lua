@@ -10,7 +10,7 @@ function ns.AddTab(tab) table.insert(ns.tabs, tab) end
 local W, H = 660, 568 -- the default size, and the smallest it can be dragged to
 local BAR_H = 40      -- the title bar
 local TABS_Y, TABS_H = 48, 34 -- the tab row; its words sit 18 px under the title bar, so it's not easy to hover the bar by mistake
-local PAGE_Y = TABS_Y + TABS_H + 12 -- where the page starts, under the tabs' divider
+local PAGE_GAP = 12    -- room over and under a page, inside what scrolls, so rows slide under the edges
 local TITLE, TITLE_SIZE, CAT = "Purrge", 16, 18
 local MAX_W, MAX_H = 1200, 1100
 local PAD = 12
@@ -59,8 +59,10 @@ local function build()
 
   -- Title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)
-  bar:SetPoint("TOPLEFT", 1, -1)
-  bar:SetPoint("TOPRIGHT", -1, -1)
+  S.OnScale(f, function(px)
+    bar:SetPoint("TOPLEFT", px, -px)
+    bar:SetPoint("TOPRIGHT", -px, -px)
+  end)
   bar:SetHeight(BAR_H)
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
@@ -86,13 +88,13 @@ local function build()
   bar:SetScript("OnEnter", moveHint)
   bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
   -- The bar's wash and the line under it: they light up while it can be dragged.
-  f.barFill = bar:CreateTexture(nil, "BACKGROUND")
+  f.barFill = S.Rounded(bar, "BACKGROUND") -- rounded, so the window keeps its top corners
   f.barFill:SetAllPoints()
   local line = bar:CreateTexture(nil, "ARTWORK")
   line:SetColorTexture(1, 1, 1, 1)
   line:SetPoint("BOTTOMLEFT")
   line:SetPoint("BOTTOMRIGHT")
-  line:SetHeight(1)
+  S.ThinH(line)
   f.barLine = line
   -- The grip: two columns of three dots at the left edge, while the bar can be dragged.
   f.dots = {}
@@ -228,16 +230,16 @@ local function build()
     local r, g, b = wash(look.fill)
     ringFill:SetVertexColor(r, g, b, t)
     ringEdge:SetVertexColor(a[1], a[2], a[3], t)
-    local inset = RING - look.edgeW
+    local inset = RING - S.Px(f, look.edgeW)
     ringFill:ClearAllPoints()
     ringFill:SetPoint("TOPLEFT", -inset, inset)
     ringFill:SetPoint("BOTTOMRIGHT", inset, -inset)
     glowInner:SetVertexColor(a[1], a[2], a[3], look.glowIn * t)
     glowOuter:SetVertexColor(a[1], a[2], a[3], look.glowOut * t)
     r, g, b = wash(look.bar)
-    f.barFill:SetColorTexture(r, g, b, t)
+    f.barFill:SetVertexColor(r, g, b, t)
     f.barLine:SetVertexColor(d[1] + (a[1] - d[1]) * t, d[2] + (a[2] - d[2]) * t, d[3] + (a[3] - d[3]) * t, 1)
-    f.barLine:SetHeight(t > 0.5 and look.lineW or 1)
+    S.ThinH(f.barLine, t > 0.5 and look.lineW or 1)
     for _, dot in ipairs(f.dots) do dot:SetVertexColor(a[1], a[2], a[3], t) end
   end
   S.OnAccent(function() paintEdge(math.max(level, 0)) end)
@@ -303,9 +305,11 @@ local function build()
 
   local under = f:CreateTexture(nil, "ARTWORK")
   under:SetColorTexture(unpack(C.line))
-  under:SetHeight(1)
-  under:SetPoint("TOPLEFT", 1, -(TABS_Y + TABS_H))
-  under:SetPoint("TOPRIGHT", -1, -(TABS_Y + TABS_H))
+  S.ThinH(under)
+  S.OnScale(f, function(px)
+    under:SetPoint("TOPLEFT", px, -(TABS_Y + TABS_H))
+    under:SetPoint("TOPRIGHT", -px, -(TABS_Y + TABS_H))
+  end)
 
   -- Search, at the right end of the tab row: shared by every tab.
   local box = CreateFrame("EditBox", nil, f)
@@ -372,8 +376,11 @@ local function build()
   -- The page: a scroll frame whose child each tab draws into, with a thin flat bar
   -- at the right that shows only when the page is longer than the window.
   local scroll = CreateFrame("ScrollFrame", nil, f)
-  scroll:SetPoint("TOPLEFT", PAD, -PAGE_Y)
-  scroll:SetPoint("BOTTOMRIGHT", -PAD - BAR_W - BAR_GAP, PAD)
+  -- From the tabs' divider to the window's own edge, a pixel short of both lines.
+  S.OnScale(f, function(px)
+    scroll:SetPoint("TOPLEFT", PAD, -(TABS_Y + TABS_H + px))
+    scroll:SetPoint("BOTTOMRIGHT", -PAD - BAR_W - BAR_GAP, px)
+  end)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(f:GetWidth() - 2 * PAD - BAR_W - BAR_GAP, 10)
   scroll:SetScrollChild(child)
@@ -381,7 +388,7 @@ local function build()
   f.pages = {}
 
   local track = CreateFrame("Frame", nil, f)
-  track:SetPoint("TOPRIGHT", -PAD, -PAGE_Y)
+  track:SetPoint("TOPRIGHT", -PAD, -(TABS_Y + TABS_H + PAGE_GAP))
   track:SetPoint("BOTTOMRIGHT", -PAD, PAD + 14) -- clear of the resize corner
   track:SetWidth(BAR_W)
   S.Box(track, C.panel, C.panel)
@@ -525,7 +532,7 @@ local function build()
     local page = self.pages[i]
     if not page then
       page = CreateFrame("Frame", nil, self.child)
-      page:SetPoint("TOPLEFT")
+      page:SetPoint("TOPLEFT", 0, -PAGE_GAP)
       self.pages[i] = page
     end
     -- Widths follow the window, which can be resized.
@@ -535,11 +542,11 @@ local function build()
     page:Show()
     local h = ns.tabs[i].Draw(page, width) or 10
     page:SetHeight(h)
-    self.child:SetHeight(h)
+    self.child:SetHeight(h + 2 * PAGE_GAP)
     self.ScrollTo(self.scroll:GetVerticalScroll()) -- keeps the place, within the new length
   end
 
-  f:SetScript("OnShow", function(self) self:Redraw() ns.Launcher.Paint() end)
+  f:SetScript("OnShow", function(self) S.Refit() self:Redraw() ns.Launcher.Paint() end)
   f:SetScript("OnHide", function()
     ns.Launcher.Paint()
     if ns.EndBrowsing then ns.EndBrowsing() end
@@ -548,13 +555,14 @@ local function build()
   f.tabIndex = math.min(ns.db.ui.tab or 1, #ns.tabs)
   if f.tabIndex == f.settingsIndex then f.tabIndex = 1 end
   ns.window = f
+  f:Hide() -- new frames start out shown, and then the first click after login would close it
   return f
 end
 
 function ns.Toggle()
   local f = ns.window or build()
   if f:IsShown() then f:Hide() else f:Show() end
-  ns.Launcher.Paint() -- a new window starts out shown, so its OnShow never runs
+  ns.Launcher.Paint()
 end
 
 function ns.OpenTab(i)

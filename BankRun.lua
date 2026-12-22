@@ -126,17 +126,19 @@ local function veilFor(btn)
   f.dark:SetAllPoints()
   f.dark:SetColorTexture(unpack(VEIL))
   f.edges = {}
-  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
-                          { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
-    local t = f:CreateTexture(nil, "OVERLAY", nil, 1)
+  -- Each edge's two corners, whether it runs across, and the corners of its inner side.
+  for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true, "BOTTOMLEFT", "BOTTOMRIGHT" },
+                          { "BOTTOMLEFT", "BOTTOMRIGHT", true, "TOPLEFT", "TOPRIGHT" },
+                          { "TOPLEFT", "BOTTOMLEFT", false, "TOPRIGHT", "BOTTOMRIGHT" },
+                          { "TOPRIGHT", "BOTTOMRIGHT", false, "TOPLEFT", "BOTTOMLEFT" } }) do
+    local t = f:CreateTexture(nil, "OVERLAY", nil, 2)
     t:SetPoint(spec[1])
     t:SetPoint(spec[2])
     -- A dark line just inside, so the edge reads on a bright icon.
     local inner = f:CreateTexture(nil, "OVERLAY", nil, 1)
-    local dx, dy = spec[1]:find("LEFT") and 2 or -2, spec[1]:find("TOP") and -2 or 2
-    inner:SetPoint(spec[1], dx, dy)
-    inner:SetPoint(spec[2], spec[2]:find("LEFT") and 2 or -2, spec[2]:find("TOP") and -2 or 2)
-    if spec[3] then inner:SetHeight(1) else inner:SetWidth(1) end
+    inner:SetPoint(spec[1], t, spec[4])
+    inner:SetPoint(spec[2], t, spec[5])
+    if spec[3] then S.ThinH(inner) else S.ThinW(inner) end
     inner:SetColorTexture(0.05, 0.04, 0.03, 1)
     f.edges[i] = { tex = t, inner = inner, across = spec[3] }
   end
@@ -150,7 +152,7 @@ local function edges(f, how)
   for _, e in ipairs(f.edges) do
     if how then
       local w = how == "lit" and 2 or 1
-      if e.across then e.tex:SetHeight(w) else e.tex:SetWidth(w) end
+      if e.across then S.ThinH(e.tex, w) else S.ThinW(e.tex, w) end
       local a = how == "lit" and 1 or 0.45
       e.tex:SetColorTexture(C.accent[1] * a, C.accent[2] * a, C.accent[3] * a, 1)
       e.tex:Show()

@@ -285,7 +285,7 @@ local function antFrame(m, btn)
   a.right, pieces.right = edge(a, "V")
   for _, name in ipairs({ "top", "bottom" }) do
     for _, t in ipairs({ a[name], pieces[name] }) do
-      t:SetHeight(t == a[name] and L or 2)
+      S.ThinH(t, t == a[name] and L or 2)
       t:SetPoint("LEFT", a, "LEFT", 0, 0)
       t:SetPoint("RIGHT", a, "RIGHT", 0, 0)
       t:SetPoint(name == "top" and "TOP" or "BOTTOM", a, name == "top" and "TOP" or "BOTTOM", 0, 0)
@@ -293,7 +293,7 @@ local function antFrame(m, btn)
   end
   for _, name in ipairs({ "left", "right" }) do
     for _, t in ipairs({ a[name], pieces[name] }) do
-      t:SetWidth(t == a[name] and L or 2)
+      S.ThinW(t, t == a[name] and L or 2)
       t:SetPoint("TOP", a, "TOP", 0, 0)
       t:SetPoint("BOTTOM", a, "BOTTOM", 0, 0)
       t:SetPoint(name == "left" and "LEFT" or "RIGHT", a, name == "left" and "LEFT" or "RIGHT", 0, 0)
@@ -399,11 +399,11 @@ local function light(btn)
     local t = f:CreateTexture(nil, "OVERLAY")
     S.OnAccent(function() t:SetColorTexture(unpack(S.colors.accent)) end)
     if side == "TOP" or side == "BOTTOM" then
-      t:SetHeight(2)
+      S.ThinH(t, 2)
       t:SetPoint(side .. "LEFT")
       t:SetPoint(side .. "RIGHT")
     else
-      t:SetWidth(2)
+      S.ThinW(t, 2)
       t:SetPoint("TOP" .. side)
       t:SetPoint("BOTTOM" .. side)
     end

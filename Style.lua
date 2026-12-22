@@ -110,17 +110,80 @@ local function rounded(parent, layer, sub)
   return t
 end
 
+---------------------------------------------------------------------------
+-- Thin lines in whole screen pixels. At most UI scales one unit isn't one pixel, and a line
+-- thinner than a pixel vanishes wherever it falls between two, so a box loses an edge. Lines
+-- and insets go through here, and are sized again when the scale changes.
+---------------------------------------------------------------------------
+
+local thin = setmetatable({}, { __mode = "k" })
+
+-- n units as the nearest whole number of pixels, never none, in the frame's own units.
+function S.Px(frame, n)
+  n = n or 1
+  local _, tall = GetPhysicalScreenSize()
+  local scale = frame:GetEffectiveScale()
+  if not tall or tall <= 0 or not scale or scale <= 0 then return n end
+  local pixel = 768 / tall / scale
+  -- The extra sliver matters for a box that sits exactly between two pixels: a plain 1
+  -- can round to nothing there.
+  return (math.max(1, math.floor(n / pixel + 0.5)) + 0.002) * pixel
+end
+
+local function fit(region, spec)
+  local px = S.Px(region:GetParent(), spec.n)
+  if spec.px == px then return end
+  spec.px = px
+  if spec.how == "h" then region:SetHeight(px)
+  elseif spec.how == "w" then region:SetWidth(px)
+  else
+    local host = spec.host or region:GetParent()
+    region:SetPoint("TOPLEFT", host, "TOPLEFT", px, -px)
+    region:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", -px, px)
+  end
+end
+
+local function thinned(region, how, n, host)
+  local spec = thin[region]
+  if not spec then spec = { host = host } thin[region] = spec end
+  if spec.how ~= how or spec.n ~= n then spec.how, spec.n, spec.px = how, n, nil end
+  fit(region, spec)
+end
+
+function S.ThinH(region, n) thinned(region, "h", n or 1) end   -- a line across, n thick
+function S.ThinW(region, n) thinned(region, "w", n or 1) end   -- a line down, n thick
+-- Fills host (its parent, unless given), n in from each edge.
+function S.Inset(region, n, host) thinned(region, "in", n or 1, host) end
+
+-- Runs place(one pixel) now and whenever the scale changes, for things that sit just inside
+-- a frame's border.
+local placed = {}
+function S.OnScale(frame, place)
+  placed[#placed + 1] = function() place(S.Px(frame)) end
+  place(S.Px(frame))
+end
+
+-- After a scale or window size change. Cheap when nothing changed.
+function S.Refit()
+  for _, place in ipairs(placed) do place() end
+  for region, spec in pairs(thin) do fit(region, spec) end
+end
+local watch = CreateFrame("Frame")
+watch:RegisterEvent("UI_SCALE_CHANGED")
+watch:RegisterEvent("DISPLAY_SIZE_CHANGED")
+watch:RegisterEvent("PLAYER_ENTERING_WORLD")
+watch:SetScript("OnEvent", function() C_Timer.After(0, S.Refit) end)
+
 S.Rounded = rounded -- one rounded texture, for drawing shapes Box doesn't cover
 
--- A rounded box: a border color behind a fill inset by one pixel.
+-- A rounded box: a border color behind a fill inset by one screen pixel.
 function S.Box(frame, fill, border)
   if not frame.fbcBorder then
     frame.fbcBorder = rounded(frame, "BACKGROUND", 0)
     frame.fbcBorder:SetAllPoints()
     frame.fbcFill = rounded(frame, "BACKGROUND", 1)
-    frame.fbcFill:SetPoint("TOPLEFT", 1, -1)
-    frame.fbcFill:SetPoint("BOTTOMRIGHT", -1, 1)
   end
+  S.Inset(frame.fbcFill)
   fill, border = fill or C.panel, border or C.line
   frame.fbcBorder:SetVertexColor(unpack(border))
   frame.fbcFill:SetVertexColor(unpack(fill))
@@ -215,17 +278,20 @@ end
 
 -- Lay buttons left to right, wrapping at width. Returns the height used.
 -- b.withNext: a label, which never ends a line without the button after it.
+-- b.lead: extra room before it, unless it starts a line.
 function S.Flow(buttons, parent, width, x0, y0, gap)
   gap = gap or 4
   local x, y, rowH = x0 or 0, y0 or 0, 0
   for i, b in ipairs(buttons) do
     local w, h = b:GetWidth(), b:GetHeight()
     local need = b.withNext and buttons[i + 1] and w + gap + buttons[i + 1]:GetWidth() or w
-    if x > (x0 or 0) and x + need > width then
+    local lead = x > (x0 or 0) and b.lead or 0
+    if x > (x0 or 0) and x + lead + need > width then
       x = x0 or 0
       y = y + rowH + gap
-      rowH = 0
+      rowH, lead = 0, 0
     end
+    x = x + lead
     b:ClearAllPoints()
     b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, -y)
     b:Show()
@@ -265,7 +331,7 @@ function S.Tab(parent, label, onClick, size, height, thick)
   b.under = b:CreateTexture(nil, "OVERLAY")
   b.under:SetPoint("BOTTOMLEFT")
   b.under:SetPoint("BOTTOMRIGHT")
-  b.under:SetHeight(thick)
+  S.ThinH(b.under, thick)
   function b:SetLabel(text)
     self.label:SetText(text)
     self:SetSize(S.Measure(text, self.size), height)
@@ -292,7 +358,7 @@ function S.SubTabs(page, defs, picked, width, onPick)
     f = CreateFrame("Frame", nil, page)
     f.line = f:CreateTexture(nil, "ARTWORK")
     f.line:SetColorTexture(unpack(C.line))
-    f.line:SetHeight(1)
+    S.ThinH(f.line)
     f.line:SetPoint("BOTTOMLEFT")
     f.line:SetPoint("BOTTOMRIGHT")
     f.tabs = {}
@@ -411,12 +477,12 @@ function S.Strip()
     b.label:SetWordWrap(false)
     b.label:SetPoint("CENTER")
     b.under = b:CreateTexture(nil, "OVERLAY")
-    b.under:SetPoint("BOTTOMLEFT")
-    b.under:SetPoint("BOTTOMRIGHT")
-    b.under:SetHeight(2)
+    b.under:SetPoint("BOTTOMLEFT", 4, 0) -- clear of the strip's rounded corners
+    b.under:SetPoint("BOTTOMRIGHT", -4, 0)
+    S.ThinH(b.under, 2)
     b.sep = b:CreateTexture(nil, "ARTWORK")
     b.sep:SetColorTexture(unpack(C.border))
-    b.sep:SetWidth(1)
+    S.ThinW(b.sep)
     b.sep:SetPoint("TOPLEFT")
     b.sep:SetPoint("BOTTOMLEFT")
     function b:SetLabel(text)
@@ -448,16 +514,18 @@ function S.Strip()
     return b
   end
   function f:Layout()
-    local x = 1
+    local px = S.Px(self)
+    local x = px
     for _, b in ipairs(self.segs) do
       if b:IsShown() then
         b:ClearAllPoints()
-        b:SetPoint("TOPLEFT", x, -1)
-        b.sep:SetShown(x > 1)
+        b:SetPoint("TOPLEFT", x, -px)
+        b:SetHeight(STRIP_H - 2 * px)
+        b.sep:SetShown(x > px)
         x = x + b:GetWidth()
       end
     end
-    self:SetSize(x + 1, STRIP_H)
+    self:SetSize(x + px, STRIP_H)
   end
   -- Above the window, or below it when the top of the screen is in the way.
   function f:Place(host)
@@ -473,6 +541,7 @@ function S.Strip()
     end
     self:Show()
     self:Layout()
+    S.Refit() -- this window may have its own scale
   end
   return f
 end
@@ -495,7 +564,7 @@ function S.QuestLine(parent)
   b.text:SetPoint("TOPLEFT")
   b.under = b:CreateTexture(nil, "OVERLAY")
   b.under:SetColorTexture(unpack(C.quest))
-  b.under:SetHeight(1)
+  S.ThinH(b.under)
   b.under:Hide()
   -- b.onToggle: set before Set, for a line that stands for several quests and opens on a click.
   b:SetScript("OnEnter", function(self)

@@ -137,8 +137,7 @@ local function row(page, i)
   r.icon.edge = r.icon:CreateTexture(nil, "BORDER")
   r.icon.edge:SetAllPoints()
   r.icon.tex = r.icon:CreateTexture(nil, "ARTWORK")
-  r.icon.tex:SetPoint("TOPLEFT", 1, -1)
-  r.icon.tex:SetPoint("BOTTOMRIGHT", -1, 1)
+  S.Inset(r.icon.tex)
   -- Hovering the row lights up the item's slots in your open bags and bank.
   r:EnableMouse(true)
   r:SetScript("OnEnter", lightRow)
@@ -232,9 +231,11 @@ drawOffer = function(page, width)
     offer = CreateFrame("Frame", nil, page)
     S.Box(offer, C.panel, C.line)
     offer.edge = offer:CreateTexture(nil, "ARTWORK")
-    offer.edge:SetPoint("TOPLEFT", 1, -1)
-    offer.edge:SetPoint("BOTTOMLEFT", 1, 1)
-    offer.edge:SetWidth(3)
+    S.OnScale(offer, function(px)
+      offer.edge:SetPoint("TOPLEFT", px, -4) -- clear of the rounded corners
+      offer.edge:SetPoint("BOTTOMLEFT", px, 4)
+    end)
+    S.ThinW(offer.edge, 3)
     S.OnAccent(function() offer.edge:SetColorTexture(unpack(C.accent)) end)
     offer.line = S.Text(offer, 13)
     offer.ask = S.Text(offer, 12, C.dim)
@@ -320,12 +321,11 @@ function tab.Draw(page, width)
           nothing.withNext = true
           nothing.text = S.Text(nothing, 12, C.dim)
           nothing.text:SetWordWrap(false)
-          nothing.text:SetPoint("LEFT", n > 0 and 6 or 0, 0)
+          nothing.lead = 8
+          nothing.text:SetPoint("LEFT", 0, 0)
           nothing.text:SetText("Nothing to do:")
+          nothing:SetSize(S.Measure("Nothing to do:", 12) + 4, 25)
         end
-        nothing.text:ClearAllPoints()
-        nothing.text:SetPoint("LEFT", n > 0 and 8 or 0, 0)
-        nothing:SetSize((n > 0 and 8 or 0) + S.Measure("Nothing to do:", 12) + 4, 25)
         shown[#shown + 1] = nothing
       end
       n = n + 1
@@ -632,8 +632,9 @@ function ns.OpenAltPicker(anchor)
     altMenu.rows = {}
     altMenu.sep = altMenu:CreateTexture(nil, "ARTWORK")
     altMenu.sep:SetColorTexture(unpack(C.line))
-    altMenu.sep:SetHeight(1)
+    S.ThinH(altMenu.sep)
     altMenu.hint = S.Text(altMenu, 12, C.dim)
+    altMenu:Hide() -- new frames start out shown, and then the first click would close it
   end
   if altMenu:IsShown() then altMenu:Hide() return end
 
@@ -659,6 +660,7 @@ function ns.OpenAltPicker(anchor)
   w = math.max(w, 10 + S.Measure("Type a name…", 12) + 16 + S.Measure("other account", 12) + 10)
   local hintText = "Characters on this WoW account show here once they've logged in with Purrge. For one on another account, type its first and last name."
   w = math.max(w, 200)
+  local px = S.Px(altMenu)
 
   local y = 4
   for i, it in ipairs(items) do
@@ -669,8 +671,8 @@ function ns.OpenAltPicker(anchor)
     r.note:SetText(it.note)
     r.note:SetTextColor(unpack(it.value == picked and C.accent or C.dim))
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 1, -y)
-    r:SetWidth(w - 2)
+    r:SetPoint("TOPLEFT", px, -y)
+    r:SetWidth(w - 2 * px)
     r:Show()
     y = y + 22
   end
@@ -684,8 +686,8 @@ function ns.OpenAltPicker(anchor)
   none.name:SetTextColor(unpack(picked and C.dim or C.accent))
   none.note:SetText("")
   none:ClearAllPoints()
-  none:SetPoint("TOPLEFT", 1, -y)
-  none:SetWidth(w - 2)
+  none:SetPoint("TOPLEFT", px, -y)
+  none:SetWidth(w - 2 * px)
   none:Show()
   y = y + 22
   -- Type a name: for a character on another WoW account, which Purrge can't see.
@@ -696,8 +698,8 @@ function ns.OpenAltPicker(anchor)
   typeRow.name:SetTextColor(unpack(C.text))
   typeRow.note:SetText("other account")
   typeRow:ClearAllPoints()
-  typeRow:SetPoint("TOPLEFT", 1, -y)
-  typeRow:SetWidth(w - 2)
+  typeRow:SetPoint("TOPLEFT", px, -y)
+  typeRow:SetWidth(w - 2 * px)
   typeRow:Show()
   if not altMenu.input then
     local box = CreateFrame("Frame", nil, altMenu)

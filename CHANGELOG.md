@@ -11,6 +11,8 @@
 - **Mailbox button**: with your alt in the To box, one click adds everything marked for them. You still press Send.
 - **Bag marks**: clearer shapes (a coin for vendor, a price tag for the auction house, a half circle for a quest in progress), and quieter Keep marks.
 - **Settings** in three parts: Bag marks, General and Your choices.
+- **Sharp edges at every UI scale**: borders and lines are sized in whole screen pixels, so boxes no longer lose a side. Lists slide under the window's edges instead of stopping short of them.
+- **Fixed**: the first click on Purrge after logging in, and on the auction alt picker, did nothing. The line that shows where a dragged stop will land is visible again.
 
 # Purrge 0.3.0
 

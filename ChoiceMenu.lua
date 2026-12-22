@@ -83,13 +83,12 @@ local function makeRow(parent)
   b.edge = b:CreateTexture(nil, "ARTWORK")
   b.edge:SetPoint("TOPLEFT")
   b.edge:SetPoint("BOTTOMLEFT")
-  b.edge:SetWidth(2)
+  S.ThinW(b.edge, 2)
   b.icon = b:CreateTexture(nil, "OVERLAY")
   b.icon:SetSize(ICON, ICON)
   b.icon:SetPoint("LEFT", INDENT, 0)
   b.label = S.Text(b, 12)
   b.label:SetWordWrap(false)
-  b.label:SetPoint("LEFT", b.icon, "RIGHT", GAP, 0)
   b.note = S.Text(b, 12, C.dim)
   b.note:SetWordWrap(false)
   b.note:SetJustifyH("RIGHT")
@@ -184,14 +183,20 @@ function ns.ChoiceOptions(anchor, itemID, itemName)
   return options
 end
 
+-- Where the words start: after the icon column, when any option has an icon.
+local function labelX(options)
+  for _, o in ipairs(options) do if o.tex then return INDENT + ICON + GAP end end
+  return INDENT
+end
+
 -- The menu's width for its options, measured.
 function ns.ChoiceMenuWidth(options)
-  local width = 0
+  local width, x = 0, labelX(options)
   for _, o in ipairs(options) do
     if o.head then
       width = math.max(width, 2 * INDENT + S.Measure(o.head, 11))
     elseif not o.sep then
-      local w = INDENT + ICON + GAP + S.Measure(o.label, 12) + INDENT
+      local w = x + S.Measure(o.label, 12) + INDENT
       if o.note then w = w + 20 + S.Measure(o.note, 12) end
       width = math.max(width, w)
     end
@@ -212,6 +217,7 @@ function ns.OpenMenu(anchor, key, options)
   local width = ns.ChoiceMenuWidth(options)
 
   local y, r, s, h = PAD, 0, 0, 0
+  local px = S.Px(menu)
   for _, o in ipairs(options) do
     if o.sep then
       s = s + 1
@@ -219,12 +225,12 @@ function ns.OpenMenu(anchor, key, options)
       if not line then
         line = menu:CreateTexture(nil, "ARTWORK")
         line:SetColorTexture(unpack(C.line))
-        line:SetHeight(1)
+        S.ThinH(line)
         menu.seps[s] = line
       end
       line:ClearAllPoints()
-      line:SetPoint("TOPLEFT", 1, -(y + 4))
-      line:SetPoint("TOPRIGHT", -1, -(y + 4))
+      line:SetPoint("TOPLEFT", px, -(y + 4))
+      line:SetPoint("TOPRIGHT", -px, -(y + 4))
       line:Show()
       y = y + 9
     elseif o.head then
@@ -241,8 +247,9 @@ function ns.OpenMenu(anchor, key, options)
       local row = menu.rows[r]
       if not row then row = makeRow(menu) menu.rows[r] = row end
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", 1, -y)
-      row:SetPoint("TOPRIGHT", -1, -y)
+      row:SetPoint("TOPLEFT", px, -y)
+      row:SetPoint("TOPRIGHT", -px, -y)
+      row.label:SetPoint("LEFT", labelX(options), 0)
       row.label:SetText(o.label)
       row.textColor = o.textColor
       row.note:SetText(o.note or "")
