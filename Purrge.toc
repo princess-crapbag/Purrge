@@ -35,6 +35,7 @@ Flights.lua
 RouteSteps.lua
 RouteMap.lua
 RouteMap.xml
+News.lua
 MarksTab.lua
 Actions.lua
 Marks.lua

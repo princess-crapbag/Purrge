@@ -58,3 +58,23 @@ c.poly([(1.3, 1.2), (4.6, 3.8), (9.4, 3.8), (12.7, 1.2), (12.7, 8.4), (1.3, 8.4)
 c.d.ellipse([v * U for v in (1.3, 3.8, 12.7, 13.2)], fill=255)
 c.line([(4, 7.6), (6, 7.6)], 1.4, 0).line([(8, 7.6), (10, 7.6)], 1.4, 0)
 c.save("Cat", 64)
+
+# The news and how-to windows. A route between two stops, a bank, a letter, a list, a repeat.
+g = Glyph()
+g.d.ellipse([v * U for v in (1.2, 8.6, 5.4, 12.8)], fill=255)
+g.d.ellipse([v * U for v in (8.6, 1.2, 12.8, 5.4)], fill=255)
+g.disc(3.3, 10.7, 0.8, 0).disc(10.7, 3.3, 0.8, 0)
+g.line([(5.4, 10.7), (10.7, 10.7), (10.7, 7.6), (3.3, 7.6), (3.3, 3.3), (6.6, 3.3)], 1.3, round_ends=True)
+g.save("Route")
+g = Glyph().poly([(7, 0.9), (13, 4.6), (1, 4.6)])
+for x in (2.9, 7, 11.1):
+    g.line([(x, 5.6), (x, 10.2)], 1.7)
+g.line([(1.2, 11.9), (12.8, 11.9)], 1.7).save("Bank")
+Glyph().poly([(1, 2.8), (13, 2.8), (13, 11.4), (1, 11.4)]).line([(1, 3), (7, 8), (13, 3)], 1.1, 0).save("Mail")
+g = Glyph()
+for y in (3, 7, 11):
+    g.disc(2.4, y, 1.1).line([(5, y), (12.8, y)], 1.6)
+g.save("List")
+g = Glyph()
+g.d.arc([v * U for v in (2, 2, 12, 12)], 20, 310, fill=255, width=round(1.6 * U))
+g.poly([(9.1, 5.4), (13, 5.4), (13, 1.4)]).save("Repeat")

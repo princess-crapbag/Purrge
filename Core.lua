@@ -52,12 +52,14 @@ end
 ---------------------------------------------------------------------------
 
 local function initDB()
+  local first = PurrgeDB == nil -- a new install
   PurrgeDB = PurrgeDB or {}
   local db = PurrgeDB
   db.chars = db.chars or {}
   db.keeps = db.keeps or {}
   db.ui = db.ui or {}
   ns.db = db
+  ns.StartNews(first)
 
   -- Forever's character names are one word ("Apparently"); the first saved data used the
   -- two-word names other addons show ("Apparently Aimee"). Fold those into the game's names.
@@ -101,6 +103,7 @@ end
 function ns.SetAuctionAlt(name)
   ns.db.ui.auctionAlt = name
   ns.Refresh()
+  ns.GuideChanged()
 end
 
 -- Free and total slots across your bags (the backpack and the four bag slots).

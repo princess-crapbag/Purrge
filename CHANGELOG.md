@@ -13,6 +13,9 @@
 - **Settings** in three parts: Bag marks, General and Your choices.
 - **Sharp edges at every UI scale**: borders and lines are sized in whole screen pixels, so boxes no longer lose a side. Lists slide under the window's edges instead of stopping short of them.
 - **Fixed**: the first click on Purrge after logging in, and on the auction alt picker, did nothing. The line that shows where a dragged stop will land is visible again.
+- **What's new**: a short list opens once after an update, never in combat. Turn it off right there or in Settings > General.
+- **How to use Purrge**: a five-page guide opens once on a new install, and its last page sets up the basics. Open it any time from Settings > General.
+- **One switch for all bag marks**, at the top of Settings > Bag marks.
 
 # Purrge 0.3.0
 

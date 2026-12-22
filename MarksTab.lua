@@ -77,6 +77,44 @@ local function kindRow(p, i)
   return r
 end
 
+-- A setting: its name and a line about it at the left, its controls at the right.
+-- controls are listed left to right. Returns the y below it.
+local function setting(p, key, i, y, width, label, hint, controls)
+  p.settings = p.settings or {}
+  local r = p.settings[key]
+  if not r then
+    r = CreateFrame("Frame", nil, p)
+    r.label = S.Text(r, 13)
+    r.hint = S.Text(r, 12, C.dim)
+    p.settings[key] = r
+  end
+  local right = 6
+  for c = #controls, 1, -1 do
+    local b = controls[c]
+    if b:IsShown() then
+      b:SetParent(r)
+      b:ClearAllPoints()
+      b:SetPoint("RIGHT", -right, 0)
+      right = right + b:GetWidth() + 4
+    end
+  end
+  local textW = width - EDGE - right - 8
+  r.label:ClearAllPoints()
+  r.label:SetPoint("TOPLEFT", EDGE, -9)
+  r.label:SetWidth(textW)
+  r.label:SetText(label)
+  r.hint:ClearAllPoints()
+  r.hint:SetPoint("TOPLEFT", EDGE, -(9 + r.label:GetStringHeight() + 3))
+  r.hint:SetWidth(textW)
+  r.hint:SetText(hint)
+  local h = math.max(9 + r.label:GetStringHeight() + 3 + r.hint:GetStringHeight() + 9, 43)
+  r:ClearAllPoints()
+  r:SetPoint("TOPLEFT", 0, -y)
+  r:SetSize(width, h)
+  S.Stripe(r, i)
+  return y + h
+end
+
 local hiddenRows = {}
 local function hiddenRow(p, i)
   local r = hiddenRows[i]
@@ -340,8 +378,14 @@ local function drawMarks(p, width)
     y = y + h + 14
   end
 
-  y = note(p, "intro", "Each item in your bags and bank gets one mark in its top right corner. "
-    .. "An item that starts a quest gets a large ! over it instead.", y, width) + 14
+  p.allMarks = p.allMarks or ns.SwitchButton(p, function() return not ns.db.ui.marksOff end, function(on)
+    ns.SetMarksShown(on)
+    ns.GuideChanged()
+  end)
+  p.allMarks:Paint()
+  y = setting(p, "shown", 1, y, width, "Show marks on your bags and bank",
+    "Each item gets one mark in its top right corner. An item that starts a quest gets a large ! over it instead.",
+    { p.allMarks }) + 14
 
   -- Two columns: what quests say about an item, and what to do with it.
   local colW = math.floor((width - COL_GAP) / 2)
@@ -445,44 +489,6 @@ end
 -- General: mailing, the Wowhead key, the window's edge
 ---------------------------------------------------------------------------
 
--- A setting: its name and a line about it at the left, its controls at the right.
--- controls are listed left to right. Returns the y below it.
-local function setting(p, key, i, y, width, label, hint, controls)
-  p.settings = p.settings or {}
-  local r = p.settings[key]
-  if not r then
-    r = CreateFrame("Frame", nil, p)
-    r.label = S.Text(r, 13)
-    r.hint = S.Text(r, 12, C.dim)
-    p.settings[key] = r
-  end
-  local right = 6
-  for c = #controls, 1, -1 do
-    local b = controls[c]
-    if b:IsShown() then
-      b:SetParent(r)
-      b:ClearAllPoints()
-      b:SetPoint("RIGHT", -right, 0)
-      right = right + b:GetWidth() + 4
-    end
-  end
-  local textW = width - EDGE - right - 8
-  r.label:ClearAllPoints()
-  r.label:SetPoint("TOPLEFT", EDGE, -9)
-  r.label:SetWidth(textW)
-  r.label:SetText(label)
-  r.hint:ClearAllPoints()
-  r.hint:SetPoint("TOPLEFT", EDGE, -(9 + r.label:GetStringHeight() + 3))
-  r.hint:SetWidth(textW)
-  r.hint:SetText(hint)
-  local h = math.max(9 + r.label:GetStringHeight() + 3 + r.hint:GetStringHeight() + 9, 43)
-  r:ClearAllPoints()
-  r:SetPoint("TOPLEFT", 0, -y)
-  r:SetSize(width, h)
-  S.Stripe(r, i)
-  return y + h
-end
-
 local function drawGeneral(p, width)
   if not p.alt then
     p.alt = S.Dropdown(p, function(self) ns.OpenAltPicker(self) end)
@@ -503,6 +509,9 @@ local function drawGeneral(p, width)
       if ns.window then ns.window:Redraw() end
     end, 12)
     p.reset.bare = true
+    p.guide = S.Button(p, "Open", function() ns.OpenGuide() end, 12)
+    p.news = S.Button(p, "What's new", function() ns.OpenNews() end, 12)
+    p.newsOn = ns.NewsToggle(p)
     p.choices = {}
     for i, def in ipairs({ { "soft", "Soft" }, { "medium", "Medium" }, { "strong", "Strong" } }) do
       local b = S.Button(p, def[2], function(self)
@@ -522,6 +531,7 @@ local function drawGeneral(p, width)
   p.key:SetOn(false)
   p.reset:SetShown(ns.db.ui.wowheadKey ~= nil)
   p.reset:Paint()
+  p.newsOn:Paint()
   local pick = ns.db.ui.highlight or "medium"
   for _, b in ipairs(p.choices) do b:SetOn(b.value == pick) end
 
@@ -532,8 +542,12 @@ local function drawGeneral(p, width)
   y = setting(p, "key", 1, y, width, "Wowhead link",
     "Hover any item and press this key to get its Wowhead link, ready to copy into your browser.", { p.reset, p.key }) + 18
   y = heading(p, "window", "Window", y, width)
-  return setting(p, "window", 1, y, width, "Highlight when you can drag the window",
-    "Hover the title bar or the window's edge to see it.", p.choices)
+  y = setting(p, "window", 1, y, width, "Highlight when you can drag the window",
+    "Hover the title bar or the window's edge to see it.", p.choices) + 18
+  y = heading(p, "help", "Help and news", y, width)
+  y = setting(p, "guide", 1, y, width, "How to use Purrge", "What it can do, and how to set it up.", { p.guide })
+  return setting(p, "news", 2, y, width, "Show what's new after updates",
+    "A short list, once per update. The button opens the latest one.", { p.news, p.newsOn })
 end
 
 ---------------------------------------------------------------------------

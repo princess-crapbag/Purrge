@@ -43,6 +43,12 @@ function ns.KeepKind(v, itemID)
   return "other"
 end
 
+-- All of them at once; each mark's own switch keeps its setting meanwhile.
+function ns.SetMarksShown(on)
+  ns.db.ui.marksOff = not on or nil
+  ns.UpdateCategories(true)
+end
+
 function ns.MarkOn(key)
   local saved = ns.db.ui.marks and ns.db.ui.marks[key]
   if saved == nil then return byKey[key].on end
@@ -332,7 +338,7 @@ local function paint(btn, data)
   slotItems[btn] = itemID
   if lit[btn] and lit[btn]:IsShown() and lit[btn].itemID ~= itemID then lit[btn]:Hide() end
   local kind, tex, color
-  if data and data.bag then kind, tex, color = ns.MarkForItem(itemID) end
+  if data and data.bag and not ns.db.ui.marksOff then kind, tex, color = ns.MarkForItem(itemID) end
   local m = slotMarks[btn]
   if not kind then
     if m then
