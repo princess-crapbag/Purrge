@@ -184,26 +184,31 @@ end
 -- Tracking quests in the game's quest tracker
 ---------------------------------------------------------------------------
 
+-- WoW Forever has the newer quest-watch API (by quest ID); the older one, by log index,
+-- is only a fallback. Its IsQuestWatched answered "no" for tracked quests in Forever.
 local function logIndex(id)
   if GetQuestLogIndexByID then return GetQuestLogIndexByID(id) end
-  if C_QuestLog.GetLogIndexForQuestID then return C_QuestLog.GetLogIndexForQuestID(id) end
 end
 
 function ns.QuestWatched(id)
-  local i = logIndex(id)
-  if IsQuestWatched and i and i > 0 then return IsQuestWatched(i) and true or false end
+  if not id then return false end
+  if C_QuestLog.GetQuestWatchType then return C_QuestLog.GetQuestWatchType(id) ~= nil end
   if C_QuestLog.IsQuestWatched then
     local ok, v = pcall(C_QuestLog.IsQuestWatched, id)
-    return ok and v and true or false
+    if ok then return v and true or false end
   end
+  local i = logIndex(id)
+  if IsQuestWatched and i and i > 0 then return IsQuestWatched(i) and true or false end
   return false
 end
 
--- Questie's tracker shows every tracked quest; the game's shows MAX_WATCHABLE_QUESTS.
+-- Questie's tracker shows every tracked quest; the game's has a limit.
 local function watchRoom()
   if Questie or QuestieLoader then return math.huge end
-  local max = MAX_WATCHABLE_QUESTS or 5
-  local n = GetNumQuestWatches and GetNumQuestWatches() or 0
+  local max = Constants and Constants.QuestWatchConsts and Constants.QuestWatchConsts.MAX_QUEST_WATCHES
+    or MAX_WATCHABLE_QUESTS or 5
+  local n = C_QuestLog.GetNumQuestWatches and C_QuestLog.GetNumQuestWatches()
+    or GetNumQuestWatches and GetNumQuestWatches() or 0
   return max - n, max
 end
 
@@ -221,11 +226,11 @@ function ns.SetQuestWatched(id, on)
       ns.Print("The quest tracker shows " .. max .. " quests at most. Untrack one to add another.")
       return false
     end
-    if AddQuestWatch and i and i > 0 then AddQuestWatch(i)
-    elseif C_QuestLog.AddQuestWatch then pcall(C_QuestLog.AddQuestWatch, id) end
+    if C_QuestLog.AddQuestWatch then pcall(C_QuestLog.AddQuestWatch, id)
+    elseif AddQuestWatch and i and i > 0 then AddQuestWatch(i) end
   else
-    if RemoveQuestWatch and i and i > 0 then RemoveQuestWatch(i)
-    elseif C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id) end
+    if C_QuestLog.RemoveQuestWatch then pcall(C_QuestLog.RemoveQuestWatch, id)
+    elseif RemoveQuestWatch and i and i > 0 then RemoveQuestWatch(i) end
   end
   updateTracker()
   return true
