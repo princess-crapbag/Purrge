@@ -1,4 +1,4 @@
-# Purrge, next version (not released yet)
+# Purrge 0.4.0
 
 - **A new look**: darker, calmer pages with striped rows, text tabs and real switches. Purrge follows your EllesmereUI accent color, live, when you have it, and has its own warm accent when you don't. Gold now only means a quest.
 - **Clean up**: "Set all" gives everything in a group the same choice at once, reasons say how gear compares with what you wear, and what you kept is separate from what Purrge keeps.
