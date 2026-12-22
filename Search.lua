@@ -29,13 +29,12 @@ function ns.SearchItem(itemID, v)
   end
 end
 
-local HI = "|cfff5dfa0"
-
--- Show where the search matched, in a pale gold. Color codes already in the text are kept,
+-- Show where the search matched, in the accent. Color codes already in the text are kept,
 -- and the color in force is restored after each match.
 function ns.Hi(text)
   if not term or not text or text == "" then return text end
   local out, color, i, n = {}, nil, 1, #text
+  local HI = "|cff" .. ns.Style.Hex(ns.Style.colors.accent)
   local lower = text:lower()
   while i <= n do
     local code = text:match("^|c%x%x%x%x%x%x%x%x", i)

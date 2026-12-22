@@ -237,7 +237,7 @@ end
 function Q.Status(q)
   local s = status[q.id]
   if s then return s end
-  -- A repeatable quest is never done for good: you can hand it in again.
+  -- A repeatable quest is never done for good: you can turn it in again.
   if Q.Done(q.id) and not q.repeatable then s = "done"
   elseif Q.InLog(q.id) then s = "log"
   else
@@ -268,7 +268,7 @@ function ns.OpenQuest(questID)
   if QuestLog_Update then QuestLog_Update() end
 end
 
--- Ready to hand in right now.
+-- Ready to turn in right now.
 function Q.Ready(questID)
   if C_QuestLog.ReadyForTurnIn and C_QuestLog.ReadyForTurnIn(questID) == true then return true end
   if C_QuestLog.IsComplete and C_QuestLog.IsComplete(questID) == true then return true end
@@ -380,7 +380,7 @@ function Q.Places(q)
   return places
 end
 
--- Where a quest still sends you: once it's in your log, where you hand it in. The zone
+-- Where a quest still sends you: once it's in your log, where you turn it in. The zone
 -- it's filed under doesn't count; a quest you haven't started still points there.
 function Q.PlacesNow(q)
   if q.id and Q.InLog(q.id) then

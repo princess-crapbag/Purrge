@@ -1,4 +1,4 @@
--- The route on the world map: numbered gold pins for each stop, joined by a dashed
+-- The route on the world map: numbered pins for each stop, joined by a dashed
 -- line in route order. One route at a time, from Turn-ins or from Heading out.
 
 local _, ns = ...
@@ -28,18 +28,33 @@ end
 
 local OTHER = { turnin = "Heading out", headout = "Turn-ins" }
 
--- The "Show this route on the world map" button for a tab. Returns its height.
-function ns.RouteMapButton(parent, which, x, y)
-  local b = parent.routeMapButton
+-- "Route on world map" and its switch, for a route's title line. Returns the button.
+function ns.RouteMapSwitch(parent, which)
+  local b = parent.routeMapSwitch
   if not b then
-    b = S.Button(parent, "Show this route on the world map", function(self)
+    b = CreateFrame("Button", nil, parent)
+    b.switch = S.Switch(b)
+    b.switch:SetPoint("LEFT")
+    b.text = S.Text(b, 12, C.grey)
+    b.text:SetWordWrap(false)
+    b.text:SetPoint("LEFT", b.switch, "RIGHT", 8, 0)
+    b.text:SetText("Route on world map")
+    b:SetSize(S.SWITCH_W + 8 + S.Measure("Route on world map", 12), 20)
+    b:SetScript("OnClick", function(self)
       ns.SetRouteMap(ns.RouteMapShown() ~= self.which and self.which or nil)
-    end, 12)
-    parent.routeMapButton = b
+    end)
+    b:SetScript("OnEnter", function(self)
+      self.text:SetTextColor(unpack(C.text))
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:SetText(self.tip, 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function(self) self.text:SetTextColor(unpack(C.grey)) GameTooltip:Hide() end)
+    parent.routeMapSwitch = b
   end
   b.which = which
   local on = ns.RouteMapShown() == which
-  b:SetOn(on)
+  b.switch:SetOn(on)
   if on then
     b.tip = "On: open your world map to see numbered pins and a dashed line for this route. Click to take it off."
   elseif ns.RouteMapShown() then
@@ -47,11 +62,12 @@ function ns.RouteMapButton(parent, which, x, y)
   else
     b.tip = "Puts numbered pins and a dashed line for this route on your world map. Hover a pin for what it's for."
   end
-  b:ClearAllPoints()
-  b:SetPoint("TOPLEFT", x, -y)
   b:Show()
+  return b
+end
 
-  -- Clear route, beside it: shown only when there's something to clear.
+-- Clear route. Returns nil when there's nothing to clear.
+function ns.ClearRouteButton(parent, which)
   local c = parent.clearRouteButton
   if not c then
     c = S.Button(parent, "Clear route", function(self)
@@ -63,19 +79,19 @@ function ns.RouteMapButton(parent, which, x, y)
       GameTooltip:Hide()
       if ns.window and ns.window:IsShown() then ns.window:Redraw() end
     end, 12)
+    c.bare = true
+    c:Paint()
     parent.clearRouteButton = c
   end
   c.which = which
-  local waypoints = ns.HasOurWaypoints and ns.HasOurWaypoints()
   if which == "headout" then
     c.tip = "Turns off every place you picked, takes this route off your world map and removes the TomTom waypoints Purrge set."
   else
     c.tip = "Takes this route off your world map, brings back skipped steps, puts the stops back in Purrge's order and removes the TomTom waypoints Purrge set. Your quests stay in your log."
   end
-  c:ClearAllPoints()
-  c:SetPoint("TOPLEFT", b, "TOPRIGHT", 6, 0)
-  c:SetShown(which == "headout" or on or waypoints == true)
-  return b:GetHeight()
+  local waypoints = ns.HasOurWaypoints and ns.HasOurWaypoints()
+  if which == "headout" or ns.RouteMapShown() == which or waypoints then return c end
+  c:Hide()
 end
 
 local cached
@@ -142,6 +158,7 @@ end
 -- Pins
 ---------------------------------------------------------------------------
 
+local DARK = { 0.106, 0.078, 0.031, 1 }
 local pin = {}
 PurrgeRoutePinMixin = pin
 
@@ -153,7 +170,7 @@ local function build(self)
   self.edge:SetPoint("BOTTOMRIGHT", 2, -2)
   self.fill = self:CreateTexture(nil, "ARTWORK")
   self.fill:SetTexture(MEDIA .. "Round4")
-  self.fill:SetVertexColor(unpack(C.gold))
+  self.fill:SetVertexColor(unpack(C.accent))
   self.fill:SetAllPoints()
   self.glow = self:CreateTexture(nil, "HIGHLIGHT")
   self.glow:SetTexture(MEDIA .. "Round4")
@@ -179,8 +196,9 @@ function pin:OnAcquired(info)
   if not self.built then build(self) end
   self.stop, self.n, self.nextStop, self.nextN = info.stop, info.n, info.nextStop, info.nextN
   self.num:SetText(info.n)
-  -- Teal for travel (a flight master), gold for a stop with something to hand in.
-  local c = info.stop and info.stop.kind and C.teal or C.gold
+  self.num:SetTextColor(unpack(info.stop and info.stop.kind and DARK or C.onAccent))
+  -- Teal for travel (a flight master), the accent for a stop with something to turn in.
+  local c = info.stop and info.stop.kind and C.teal or C.accent
   self.fill:SetVertexColor(c[1], c[2], c[3], 1)
   if self.UseFrameLevelType then pcall(self.UseFrameLevelType, self, "PIN_FRAME_LEVEL_TOPMOST") end
   if self.SetScalingLimits then self:SetScalingLimits(1, 1, 1.25) end
@@ -217,7 +235,7 @@ function pin:OnMouseEnter()
   -- AddLine, not SetText, for the title: other addons that add to tooltips hook SetText,
   -- and their lines would land between ours.
   GameTooltip:ClearLines()
-  GameTooltip:AddLine(self.n .. ". " .. stopName(stop), C.gold[1], C.gold[2], C.gold[3])
+  GameTooltip:AddLine(self.n .. ". " .. stopName(stop), C.accent[1], C.accent[2], C.accent[3])
   if stop.kind == "fly" or stop.kind == "cross" then
     GameTooltip:AddLine("to " .. stop.toName .. ".", 1, 1, 1)
   elseif not stop.kind then
@@ -263,17 +281,17 @@ local function dash(i)
   if not d then
     d = {
       shade = lineFrame:CreateLine(nil, "ARTWORK", nil, 1),
-      gold = lineFrame:CreateLine(nil, "ARTWORK", nil, 2),
+      front = lineFrame:CreateLine(nil, "ARTWORK", nil, 2),
     }
     d.shade:SetColorTexture(0.06, 0.05, 0.03, 0.85)
-    d.gold:SetColorTexture(C.gold[1], C.gold[2], C.gold[3], 1)
+    d.front:SetColorTexture(C.accent[1], C.accent[2], C.accent[3], 1)
     dashes[i] = d
   end
   return d
 end
 
 local function clearLines()
-  for i = 1, #dashes do dashes[i].shade:Hide() dashes[i].gold:Hide() end
+  for i = 1, #dashes do dashes[i].shade:Hide() dashes[i].front:Hide() end
   used = 0
 end
 
@@ -306,15 +324,15 @@ local function drawLines(map, segments)
         used = used + 1
         local d = dash(used)
         local ax, ay, bx, by = x1 + ux * t, y1 + uy * t, x1 + ux * t2, y1 + uy * t2
-        local c = s[5] and C.teal or C.gold
-        d.gold:SetColorTexture(c[1], c[2], c[3], 1)
-        for _, l in ipairs({ d.shade, d.gold }) do
+        local c = s[5] and C.teal or C.accent
+        d.front:SetColorTexture(c[1], c[2], c[3], 1)
+        for _, l in ipairs({ d.shade, d.front }) do
           l:SetStartPoint("TOPLEFT", canvas, ax, ay)
           l:SetEndPoint("TOPLEFT", canvas, bx, by)
           l:Show()
         end
         d.shade:SetThickness(4 * unit)
-        d.gold:SetThickness(2 * unit)
+        d.front:SetThickness(2 * unit)
         t = t + step
       end
     end

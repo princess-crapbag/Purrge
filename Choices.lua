@@ -115,8 +115,7 @@ end
 -- Make a choice for an item on all your characters, or nil to let Purrge decide.
 -- One choice at a time: Keep lives with its note in the keeps; the rest in the picks.
 -- Letting Purrge decide also forgets what you did with it last time.
-function ns.Choose(itemID, name, kind)
-  if ns.QuestFor(itemID) then ns.SetQuestFor(itemID, nil) end
+local function apply(itemID, name, kind)
   local picks = ns.MarkPicks()
   if kind == "keep" then
     if not ns.KeepMark(itemID) then
@@ -129,8 +128,96 @@ function ns.Choose(itemID, name, kind)
     picks[itemID] = kind and { kind = kind, name = name, at = time() } or nil
   end
   if kind == nil then seen()[itemID] = nil end
+end
+
+local function refresh()
   if ns.UpdateCategories then ns.UpdateCategories(true) end
   ns.Refresh()
+end
+
+function ns.Choose(itemID, name, kind)
+  if ns.QuestFor(itemID) then ns.SetQuestFor(itemID, nil) end
+  apply(itemID, name, kind)
+  refresh()
+end
+
+---------------------------------------------------------------------------
+-- One choice for a whole list
+---------------------------------------------------------------------------
+
+-- The items in a list that one choice may cover: not what a quest needs, and not what
+-- you wrote a note on.
+function ns.SetAllItems(group)
+  local out = {}
+  for _, e in ipairs(group) do
+    local v = e.v
+    if not (v.live or v.tagged or (v.mark and v.mark.note)) then out[#out + 1] = { id = e.id, name = v.item.name, mark = v.mark } end
+  end
+  return out
+end
+
+function ns.ChooseMany(items, kind)
+  for _, it in ipairs(items) do apply(it.id, it.name, kind) end
+  refresh()
+end
+
+StaticPopupDialogs["PURRGE_SET_ALL"] = {
+  text = "%s",
+  button1 = YES or "Yes",
+  button2 = CANCEL or "Cancel",
+  OnAccept = function(_, data) if data then ns.ChooseMany(data.items, data.kind) end end,
+  timeout = 0,
+  whileDead = true,
+  hideOnEscape = true,
+  preferredIndex = 3,
+}
+
+-- What the question says: the choice, how many, and what it changes about kept items.
+function ns.SetAllQuestion(items, kind)
+  local kept, tagged = 0, 0
+  for _, it in ipairs(items) do
+    if it.mark then kept = kept + 1 if it.mark.tags and #it.mark.tags > 0 then tagged = tagged + 1 end end
+  end
+  local text = (kind and ("Set " .. #items .. " items to \"" .. ns.ChoiceLabel(kind) .. "\"?")
+    or ("Let Purrge decide for " .. #items .. " items?"))
+  if kind ~= "keep" and kept > 0 then
+    text = text .. "\n\nYou chose to keep " .. kept .. " of them. That choice goes" .. (tagged > 0 and ", and so do their tags." or ".")
+  end
+  if kind == "delete" then text = text .. "\n\nThis only marks them. Nothing is deleted yet." end
+  return text
+end
+
+function ns.SetAllMenu(anchor, items)
+  local options = { { head = "ALL " .. #items .. ", ON ALL YOUR CHARACTERS" } }
+  local function add(kind, label, tex, color)
+    options[#options + 1] = { label = label, tex = tex, color = color, run = function()
+      StaticPopup_Show("PURRGE_SET_ALL", ns.SetAllQuestion(items, kind), nil, { items = items, kind = kind })
+    end }
+  end
+  add(nil, "Let Purrge decide")
+  for _, kind in ipairs({ "delete", "sell", "auction", "alt", "keep" }) do
+    local tex, color = ns.MarkLook(kind)
+    add(kind, kind == "delete" and "Mark to delete" or ns.ChoiceLabel(kind), tex, color)
+  end
+  ns.OpenMenu(anchor, "all", options)
+end
+
+---------------------------------------------------------------------------
+-- The reason on a row. "You chose to keep it." says nothing you don't know, so a plain
+-- keep says what the item is instead, and what Purrge would do if you let it.
+---------------------------------------------------------------------------
+
+local WOULD = { DELETE = "delete it", VENDOR = "vendor it", AUCTION = "auction it", ALT = "send it to an alt" }
+
+function ns.RowReason(v)
+  local why = v.why or ""
+  if why ~= "You chose to keep it." or not v.autoKey then return why end
+  local text = ns.GearShort(v) or v.autoWhy or why
+  local would = WOULD[v.autoKey]
+  if would then
+    text = text:gsub("%.$", "") .. " · " .. ns.Style.Paint("Purrge would say: " .. would, ns.VERDICT[v.autoKey].color)
+  end
+  return text
 end
 
 ---------------------------------------------------------------------------

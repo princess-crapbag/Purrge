@@ -58,7 +58,7 @@ function ns.QuestFor(itemID)
   end
   local how = "tagged"
   for _, r in ipairs(rels) do if r.q.id == t.id then how = r.how end end
-  -- You need it where the quest is done, not only where it's handed in.
+  -- You need it where the quest is done, not only where it's turned in.
   local places = Q.Ready(t.id) and Q.PlacesNow(q) or Q.Places(q)
   if #places == 0 and t.area then places = { t.area } end
   return { q = q, how = how, tagged = true, places = places }
@@ -217,7 +217,7 @@ local function build()
   picker:SetFrameLevel(catcher:GetFrameLevel() + 10)
   picker:EnableMouse(true)
   picker:SetClampedToScreen(true)
-  S.Box(picker, { 0.06, 0.07, 0.08, 0.98 }, C.line)
+  S.Box(picker, C.menu, C.border)
   picker:SetScript("OnHide", function() catcher:Hide() picker.box:ClearFocus() end)
   tinsert(UISpecialFrames, "PurrgeQuestPicker")
   picker.rows, picker.at = {}, 0
@@ -230,7 +230,7 @@ local function build()
   box:SetHeight(24)
   box:SetPoint("TOPLEFT", PAD, -PAD)
   box:SetPoint("TOPRIGHT", -PAD, -PAD)
-  S.Box(box, C.panel, C.line)
+  S.Box(box, C.panel, C.border)
   box.hint = S.Text(box, 12, C.dim)
   box.hint:SetWordWrap(false)
   box.hint:SetPoint("LEFT", 8, 0)
@@ -294,7 +294,7 @@ local function build()
       r.label:ClearAllPoints()
       r.label:SetPoint("LEFT", o.head and PAD or 2 * PAD, o.head and -3 or 0)
       r.label:SetText(o.head or o.label or ("Show " .. o.more .. " more"))
-      r.label:SetTextColor(unpack(o.head and C.grey or o.more and C.dim or r.selected and C.gold or C.text))
+      r.label:SetTextColor(unpack(o.head and C.grey or o.more and C.dim or r.selected and C.accent or C.text))
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", 0, -y)
       r:SetSize(picker.child:GetWidth(), h)
@@ -321,7 +321,7 @@ function ns.OpenQuestPicker(anchor, itemID)
 
   -- As wide as the longest row, measured over everything it could list, and as tall as
   -- the list up to MAX_LIST. Searching doesn't resize it.
-  local width = 8 + S.Measure("Search your quests", 12) + 8
+  local width = math.max(8 + S.Measure("Search your quests", 12) + 8, 2 * PAD + S.Measure("Your quest log is empty.", 12))
   showAllKnown = true
   for _, o in ipairs(listing("")) do
     width = math.max(width, (o.head and PAD or 2 * PAD) + S.Measure(o.head or o.label, 12) + PAD)

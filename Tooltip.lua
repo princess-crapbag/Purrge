@@ -1,12 +1,19 @@
 -- Tooltip: one line with the verdict and its reason, on every item tooltip.
 
 local _, ns = ...
+local S = ns.Style
+local C = S.colors
+
+-- A mark to put in a line of text, in its color.
+local function inline(tex, c)
+  return ("|T%s:12:12:0:0:32:32:0:32:0:32:%d:%d:%d|t "):format(tex, c[1] * 255, c[2] * 255, c[3] * 255)
+end
 
 -- The Wowhead key, said under every item, and the item it would look up.
 function ns.WowheadHint(tooltip, itemID)
   if not itemID then return end
   ns.WowheadHover(itemID, (tooltip:GetItem()))
-  tooltip:AddLine(ns.KeyText(ns.WowheadKey()) .. ": Wowhead link", 0.62, 0.59, 0.54)
+  tooltip:AddLine(ns.KeyText(ns.WowheadKey()) .. ": Wowhead link", C.dim[1], C.dim[2], C.dim[3])
   tooltip:Show()
 end
 
@@ -16,9 +23,11 @@ local function addLine(tooltip, itemID)
   local v = ns.Verdict(itemID, holding)
   if not v then return end
   local def = ns.VERDICT[v.key]
-  local r, g, b = def.color[1], def.color[2], def.color[3]
+  local tex, color = ns.MarkLook(ns.CHOICE_LOOK[v.key])
   tooltip:AddLine(" ")
-  tooltip:AddLine(def.label .. ": " .. v.why, r, g, b, true)
+  tooltip:AddDoubleLine("Purrge", (tex and inline(tex, color) or "") .. def.label, C.accent[1], C.accent[2], C.accent[3],
+    def.color[1], def.color[2], def.color[3])
+  tooltip:AddLine(ns.RowReason(v), C.grey[1], C.grey[2], C.grey[3], true)
   -- Gear: its item level, which the game's tooltip doesn't show. The reason above already
   -- names the piece you wear, except for resistance gear.
   local gear = v.gear
@@ -27,18 +36,18 @@ local function addLine(tooltip, itemID)
     if gear.kind == "resist" and gear.worn then
       text = text .. " · you wear " .. gear.worn.name .. " (" .. gear.worn.level .. ")"
     end
-    tooltip:AddLine(text, 0.62, 0.59, 0.54, true)
+    tooltip:AddLine(text, C.dim[1], C.dim[2], C.dim[3], true)
   end
   -- How many wait in your bank, from the last time you opened it; skipped while it's open.
   local inBank = not ns.bankOpen and ns.BankCount and ns.BankCount(itemID)
-  if inBank then tooltip:AddLine("In your bank: " .. inBank, 0.50, 0.84, 0.76) end
+  if inBank then tooltip:AddLine("In your bank: " .. inBank, C.dim[1], C.dim[2], C.dim[3]) end
   -- For a live quest item, say where it goes.
   if v.live and v.rels and v.rels[1] then
     for _, rel in ipairs(v.rels) do
       local st = ns.Quests.Status(rel.q)
       if st == "log" or st == "open" then
         local tags = ns.QuestTags and ns.QuestTags(rel.q, true)
-        if tags then tooltip:AddLine(rel.q.name .. " · " .. tags, 0.62, 0.59, 0.54, true) end
+        if tags then tooltip:AddLine(rel.q.name .. " · " .. tags, C.dim[1], C.dim[2], C.dim[3], true) end
         local fin = ns.Quests.Finisher(rel.q)
         local zone = ns.Quests.NormalizeArea(rel.q.zone)
         local text = zone and ns.Quests.ZoneName(zone) or nil
@@ -46,7 +55,7 @@ local function addLine(tooltip, itemID)
           text = (text and text ~= ns.Quests.ZoneName(fin.area)) and (text .. " · turn in at " .. (fin.name or "the quest giver") .. ", " .. ns.Quests.ZoneName(fin.area))
             or (ns.Quests.ZoneName(fin.area) .. (fin.name and (" · " .. fin.name) or ""))
         end
-        if text then tooltip:AddLine(text, 0.62, 0.59, 0.54, true) end
+        if text then tooltip:AddLine(text, C.dim[1], C.dim[2], C.dim[3], true) end
         break
       end
     end

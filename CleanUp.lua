@@ -7,7 +7,12 @@ local C = S.colors
 local tab = { label = "Clean up" }
 ns.AddTab(tab)
 
-local ACTION_ORDER = { "DELETE", "VENDOR", "AUCTION", "ALT", "OPTIONAL", "CHECK", "CALL", "KEPT", "KEEP" }
+local ACTION_ORDER = { "DELETE", "VENDOR", "AUCTION", "ALT", "OPTIONAL", "CALL", "KEPT", "KEEP" }
+-- Check and Your call both mean "you decide", so they share a group.
+local function groupOf(key) return key == "CHECK" and "CALL" or key end
+-- What a group is called here. Tooltips and the choice button have their own words.
+local GROUP_NAME = { KEPT = "You kept", KEEP = "Purrge keeps" }
+local function groupName(key) return GROUP_NAME[key] or ns.VERDICT[key].label end
 
 -- Keep and Kept by you need nothing done, so picking one lasts only while the window
 -- stays open; it always opens on the first group with something to do.
@@ -58,7 +63,7 @@ end
 local chips, rows, header = {}, {}, nil
 local lightRow, unlightRow, drawOffer
 local searchFilter -- while searching, a verdict chip narrows the results; nil = all
-local dot, cleanText, cleanSub
+local nothing, cleanText, cleanSub
 
 local function chip(page, i)
   local b = chips[i]
@@ -73,32 +78,67 @@ local function chip(page, i)
       end
       ns.window:Redraw()
     end, 12)
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetSize(12, 12)
+    b.icon:SetPoint("LEFT", 9, 0)
     chips[i] = b
   end
   return b
 end
 
-lightRow = function(r)
-  if r.itemID then ns.ShowInBags(r.itemID) end
-end
-unlightRow = function(r)
-  if not r:IsMouseOver() then ns.HideInBags() end
+-- A chip shows its group's mark; the picked one shows a check instead.
+local function paintChip(b, key, count, picked)
+  b.key = key
+  local text = count .. " " .. groupName(key)
+  b:SetLabel(text)
+  b.label:ClearAllPoints()
+  b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
+  b:SetWidth(9 + 12 + 6 + S.Measure(text, 12) + 10)
+  b.textColor = C.grey
+  b:SetOn(picked)
+  if picked then
+    b.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\Check")
+    b.icon:SetVertexColor(unpack(C.accent))
+  else
+    local tex, color = ns.MarkLook(ns.CHOICE_LOOK[key])
+    b.icon:SetTexture(tex)
+    b.icon:SetVertexColor(color[1], color[2], color[3], 1)
+  end
 end
 
+-- A row under the mouse: its background lifts, and its quiet buttons get their boxes.
+function ns.HoverRow(r, on)
+  S.Stripe(r, nil, on)
+  for _, b in ipairs({ r.choice or r.mark, r.wowhead }) do
+    b.rowHovered = on
+    b:Paint()
+  end
+end
+
+lightRow = function(r)
+  if not r.itemID then return end
+  ns.HoverRow(r, true)
+  ns.ShowInBags(r.itemID)
+end
+unlightRow = function(r)
+  if r:IsMouseOver() then return end -- still on it, over one of its buttons
+  ns.HoverRow(r, false)
+  ns.HideInBags()
+end
+
+local ICON, ICON_X, TEXT_X = 26, 8, 44
 local function row(page, i)
   local r = rows[i]
   if r then return r end
   r = CreateFrame("Frame", nil, page)
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetColorTexture(unpack(C.line))
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(1)
   r.icon = CreateFrame("Button", nil, r)
-  r.icon:SetSize(28, 28)
-  r.icon:SetPoint("TOPLEFT", 0, -7)
+  r.icon:SetSize(ICON + 2, ICON + 2)
+  r.icon:SetPoint("TOPLEFT", ICON_X, -6)
+  r.icon.edge = r.icon:CreateTexture(nil, "BORDER")
+  r.icon.edge:SetAllPoints()
   r.icon.tex = r.icon:CreateTexture(nil, "ARTWORK")
-  r.icon.tex:SetAllPoints()
+  r.icon.tex:SetPoint("TOPLEFT", 1, -1)
+  r.icon.tex:SetPoint("BOTTOMRIGHT", -1, 1)
   -- Hovering the row lights up the item's slots in your open bags and bank.
   r:EnableMouse(true)
   r:SetScript("OnEnter", lightRow)
@@ -112,6 +152,7 @@ local function row(page, i)
   r.icon:SetScript("OnLeave", function() GameTooltip:Hide() unlightRow(r) end)
   -- One button: what happens to the item. Click to choose.
   r.choice = ns.ChoiceButton(r)
+  r.choice.bare = true
   r.choice:HookScript("OnEnter", function() lightRow(r) end)
   r.choice:HookScript("OnLeave", function() unlightRow(r) end)
   -- Wowhead: a square link icon, so the name gets the room a word would take.
@@ -121,7 +162,13 @@ local function row(page, i)
   r.wowhead.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\Link")
   r.wowhead.icon:SetSize(14, 14)
   r.wowhead.icon:SetPoint("CENTER")
-  r.wowhead.icon:SetVertexColor(unpack(C.text))
+  r.wowhead.bare = true
+  local paint = r.wowhead.Paint
+  function r.wowhead:Paint()
+    paint(self)
+    self.icon:SetVertexColor(unpack(self.hovered and C.text or C.dim))
+  end
+  r.wowhead:Paint()
   r.wowhead.tip = "Wowhead: shows this item's link, ready to copy into your browser."
   r.wowhead:HookScript("OnEnter", function() lightRow(r) end)
   r.wowhead:HookScript("OnLeave", function() unlightRow(r) end)
@@ -133,23 +180,6 @@ local function row(page, i)
   return r
 end
 
--- A tag label: a small outlined box, in the tag's color.
-local TAG_SIZE, TAG_H, TAG_PAD = 11, 17, 6
-local function tagColor(t) return ns.TAG_COLOR[t] or ns.TAG_MINE end
-local function tagWidth(t) return S.Measure(t, TAG_SIZE) + 2 * TAG_PAD end
-local function tagBox(r, i)
-  r.tagBoxes = r.tagBoxes or {}
-  local b = r.tagBoxes[i]
-  if b then return b end
-  b = CreateFrame("Frame", nil, r)
-  b:SetHeight(TAG_H)
-  b.text = S.Text(b, TAG_SIZE)
-  b.text:SetWordWrap(false)
-  b.text:SetPoint("CENTER", 0, 0)
-  r.tagBoxes[i] = b
-  return b
-end
-
 -- The tag filter chips under a Keep group's title.
 local tagChips, tagFilter, tagGroup = {}, nil, nil
 local function tagChip(page, i)
@@ -159,7 +189,7 @@ local function tagChip(page, i)
       tagFilter = self.tag
       ns.window:Redraw()
     end, 12)
-    b.outlineOn = true
+    b.textColor = C.grey
     tagChips[i] = b
   end
   return b
@@ -205,12 +235,11 @@ drawOffer = function(page, width)
     offer.edge:SetPoint("TOPLEFT", 1, -1)
     offer.edge:SetPoint("BOTTOMLEFT", 1, 1)
     offer.edge:SetWidth(3)
-    offer.edge:SetColorTexture(unpack(C.teal))
+    S.OnAccent(function() offer.edge:SetColorTexture(unpack(C.accent)) end)
     offer.line = S.Text(offer, 13)
     offer.ask = S.Text(offer, 12, C.dim)
     offer.yes = S.Button(offer, "Make it a rule", function() ns.AnswerRuleOffer(offer.s, "yes") end, 12)
-    offer.yes.outlineOn = true
-    offer.yes:SetOn(true, C.teal)
+    S.OnAccent(function() offer.yes:SetOn(true) end)
     offer.later = S.Button(offer, "Not now", function() ns.AnswerRuleOffer(offer.s, "later") end, 12)
     offer.later.tip = "Asks again after two more choices like these."
     offer.never = S.Button(offer, "Don't ask again", function() ns.AnswerRuleOffer(offer.s, "never") end, 12)
@@ -253,6 +282,13 @@ function tab.Draw(page, width)
       end
     end
     list, counts = found, n
+  end
+  if counts.CHECK then
+    local merged = {}
+    for key, n in pairs(counts) do merged[groupOf(key)] = (merged[groupOf(key)] or 0) + n end
+    counts = merged
+  end
+  if searching then
     if searchFilter and not counts[searchFilter] then searchFilter = nil end
   else
     searchFilter = nil
@@ -263,7 +299,7 @@ function tab.Draw(page, width)
   local filter = browsing
   if not filter or not counts[filter] then
     browsing = nil
-    filter = ns.db.ui.filter
+    filter = ns.db.ui.filter and groupOf(ns.db.ui.filter)
     if not filter or BROWSE[filter] or not counts[filter] then
       filter = nil
       for _, key in ipairs(ACTION_ORDER) do
@@ -273,35 +309,39 @@ function tab.Draw(page, width)
   end
   local clean = not searching and not filter and loading == 0
 
-  -- Verdict chips: only groups with something in them; Keep groups last, after a dot.
-  local shown, n, dotShown = {}, 0, false
+  -- Group chips: only groups with something in them; the ones that need nothing come last.
+  local shown, n, split = {}, 0, false
   for _, key in ipairs(ACTION_ORDER) do
     if counts[key] then
-      if BROWSE[key] and n > 0 and not dotShown and not clean then
-        dotShown = true
-        dot = dot or S.Button(page, "·", nil, 12)
-        dot.plainWhenOff = true
-        dot:Disable()
-        shown[#shown + 1] = dot
+      if BROWSE[key] and not split and not searching then
+        split = true
+        if not nothing then
+          nothing = CreateFrame("Frame", nil, page)
+          nothing.withNext = true
+          nothing.text = S.Text(nothing, 12, C.dim)
+          nothing.text:SetWordWrap(false)
+          nothing.text:SetPoint("LEFT", n > 0 and 6 or 0, 0)
+          nothing.text:SetText("Nothing to do:")
+        end
+        nothing.text:ClearAllPoints()
+        nothing.text:SetPoint("LEFT", n > 0 and 8 or 0, 0)
+        nothing:SetSize((n > 0 and 8 or 0) + S.Measure("Nothing to do:", 12) + 4, 25)
+        shown[#shown + 1] = nothing
       end
       n = n + 1
       local b = chip(page, n)
-      local def = ns.VERDICT[key]
-      b.key = key
-      b:SetLabel(counts[key] .. "  " .. def.label)
-      b.textColor = { def.color[1], def.color[2], def.color[3], 1 }
-      b:SetOn(key == (searching and searchFilter or filter), { def.color[1], def.color[2], def.color[3], 1 })
+      paintChip(b, key, counts[key], key == (searching and searchFilter or filter))
       b:Show()
       shown[#shown + 1] = b
     end
   end
   for i = n + 1, #chips do chips[i]:Hide() end
-  if dot then dot:SetShown(dotShown) end
+  if nothing then nothing:SetShown(split) end
 
   local y = searching and 0 or drawOffer(page, width)
   if not searching and offer then offer:SetShown(y > 0) elseif offer then offer:Hide() end
   if clean then
-    cleanText = cleanText or S.Text(page, 14, C.teal)
+    cleanText = cleanText or S.Text(page, 14, C.green)
     cleanSub = cleanSub or S.Text(page, 12, C.dim)
     cleanText:ClearAllPoints()
     cleanText:SetPoint("TOPLEFT", 0, -(y + 4))
@@ -319,7 +359,7 @@ function tab.Draw(page, width)
     cleanSub:Hide()
   end
   -- Flow only places buttons; it starts below the clean message when there is one.
-  y = y + (#shown > 0 and S.Flow(shown, page, width, 0, y, 4) or 0) + 14
+  y = y + (#shown > 0 and S.Flow(shown, page, width, 0, y, 6) or 0) + 12
 
   -- Group header with its one-click action
   if not header then
@@ -338,7 +378,7 @@ function tab.Draw(page, width)
 
   local group, value, inBags = {}, 0, 0
   for _, e in ipairs(list) do
-    if (searching and (not searchFilter or e.v.key == searchFilter)) or (not searching and e.v.key == filter) then
+    if (searching and (not searchFilter or groupOf(e.v.key) == searchFilter)) or (not searching and groupOf(e.v.key) == filter) then
       group[#group + 1] = e
       if e.v.key == "AUCTION" then
         value = value + (e.v.ahPrice or 0) * e.v.count
@@ -351,16 +391,12 @@ function tab.Draw(page, width)
   local def = filter and ns.VERDICT[filter]
   if searching then
     def = searchFilter and ns.VERDICT[searchFilter]
-    if def then
-      header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
-    else
-      header.text:SetTextColor(unpack(C.text))
-    end
+    header.text:SetTextColor(unpack(C.text))
     local what = #group == 0 and "Nothing matches" or (#group .. (#group == 1 and " item matches" or " items match"))
-    header.text:SetText(what .. " \"" .. ns.SearchTerm() .. "\"" .. (def and (" · " .. def.label) or ""))
+    header.text:SetText(what .. " \"" .. ns.SearchTerm() .. "\"" .. (def and (" · " .. groupName(searchFilter)) or ""))
   elseif def then
-    header.text:SetTextColor(def.color[1], def.color[2], def.color[3], 1)
-    local text = def.label .. " · " .. #group .. (#group == 1 and " item" or " items")
+    header.text:SetTextColor(unpack(C.text))
+    local text = groupName(filter) .. " · " .. #group .. (#group == 1 and " item" or " items")
     if (filter == "VENDOR" or filter == "AUCTION") and value > 0 then text = text .. " · about " .. ns.Money(value) end
     header.text:SetText(text)
   else
@@ -371,13 +407,7 @@ function tab.Draw(page, width)
   header.action.run = nil
   -- Auction alt picker, at the right of the Send to alt and Auction house titles.
   if not header.pick then
-    header.pick = S.Button(header, "", function(self) ns.OpenAltPicker(self) end, 12)
-    header.pick.chev = header.pick:CreateTexture(nil, "OVERLAY")
-    header.pick.chev:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
-    header.pick.chev:SetSize(10, 10)
-    header.pick.chev:SetRotation(-math.pi / 2) -- the right-pointing arrow, turned to point down
-    header.pick.chev:SetVertexColor(unpack(C.dim))
-    header.pick.chev:SetPoint("RIGHT", -8, 0)
+    header.pick = S.Dropdown(header, function(self) ns.OpenAltPicker(self) end)
     header.pickLabel = S.Text(header, 12, C.dim)
     header.pickLabel:SetWordWrap(false)
     header.pickLabel:SetText("Auction alt")
@@ -388,10 +418,7 @@ function tab.Draw(page, width)
   if showPick then
     local alt = ns.db.ui.auctionAlt
     local pick = header.pick
-    pick:SetLabel(alt or "Pick an auction alt")
-    pick.label:ClearAllPoints()
-    pick.label:SetPoint("LEFT", 10, 0)
-    pick:SetWidth(10 + S.Measure(alt or "Pick an auction alt", 12) + 6 + 10 + 8)
+    pick:SetValue(alt or "Pick an auction alt")
     pick.tip = "If you mail things to one character to sell, pick it here. Purrge then offers it beside your crafters."
     pick:ClearAllPoints()
     pick:SetPoint("TOPRIGHT")
@@ -399,17 +426,15 @@ function tab.Draw(page, width)
     header.pickLabel:ClearAllPoints()
     header.pickLabel:SetPoint("RIGHT", pick, "LEFT", -6, 0)
     header.pickLabel:SetShown(alt ~= nil)
-    header.text:SetPoint("RIGHT", alt and header.pickLabel or pick, "LEFT", -10, 0)
   else
     header.pick:Hide()
     header.pickLabel:Hide()
-    header.text:SetPoint("RIGHT", header.action, "LEFT", -10, 0)
   end
 
   header.action.textColor = nil
   if not searching and filter == "DELETE" and inBags > 0 then
     header.action:SetLabel("Delete these " .. inBags .. "…")
-    header.action.textColor = { 1.00, 0.55, 0.50, 1 }
+    header.action.textColor = C.red
     header.action:SetEnabled(true)
     header.action.tip = "Lists every item first. Nothing is deleted until you click Delete in that window."
     header.action.run = function() ns.ConfirmDeleteGroup(group) end
@@ -454,15 +479,14 @@ function tab.Draw(page, width)
       local all = tagChip(page, 1)
       all.tag = nil
       all:SetLabel("All " .. #group)
-      all:SetOn(tagFilter == nil, C.teal)
+      all:SetOn(tagFilter == nil)
       shownTags[1] = all
       for _, t in ipairs(order) do
         usedChips = usedChips + 1
         local b = tagChip(page, usedChips)
-        local c = tagColor(t)
         b.tag = t
         b:SetLabel(t .. " " .. n[t])
-        b:SetOn(tagFilter == t, { c[1], c[2], c[3], 1 })
+        b:SetOn(tagFilter == t)
         shownTags[#shownTags + 1] = b
       end
       y = y + S.Flow(shownTags, page, width, 0, y, 4) + 10
@@ -479,6 +503,23 @@ function tab.Draw(page, width)
   end
   for i = usedChips + 1, #tagChips do tagChips[i]:Hide() end
 
+  -- One choice for everything listed, beside the group's own button.
+  local all = header.setAll
+  if not all then
+    all = S.Button(header, "", function(self) ns.SetAllMenu(self, self.items) end, 12)
+    all.tip = "Choose one thing for every item listed here. It asks first. Items a quest needs, and items you wrote a note on, are left out."
+    header.setAll = all
+  end
+  all.items = ns.SetAllItems(group)
+  all:SetShown(not clean and #all.items > 1)
+  all:SetLabel("Set all " .. #all.items .. "…")
+  local beside = header.pickLabel:IsShown() and header.pickLabel or header.pick:IsShown() and header.pick
+    or header.action:IsShown() and header.action or nil
+  all:ClearAllPoints()
+  if beside then all:SetPoint("RIGHT", beside, "LEFT", -6, 0) else all:SetPoint("TOPRIGHT") end
+  if all:IsShown() then beside = all end
+  if beside then header.text:SetPoint("RIGHT", beside, "LEFT", -10, 0) else header.text:SetPoint("RIGHT") end
+
   -- Rows
   local used = 0
   for _, e in ipairs(group) do
@@ -490,62 +531,42 @@ function tab.Draw(page, width)
     r:SetWidth(width)
     r.icon.itemID = e.id
     r.icon.tex:SetTexture(item.icon)
+    local q = S.QualityColor(item.quality)
+    r.icon.edge:SetColorTexture(q[1], q[2], q[3], 1)
+    S.Stripe(r, used)
     r.itemID = e.id
     ns.PaintChoice(r.choice, e.id, item.name, e.v)
     r.choice:ClearAllPoints()
-    r.choice:SetPoint("TOPRIGHT", 0, -8)
+    r.choice:SetPoint("TOPRIGHT", -6, -8)
     r.wowhead.itemID, r.wowhead.itemName = e.id, item.name
     r.wowhead:ClearAllPoints()
     r.wowhead:SetPoint("RIGHT", r.choice, "LEFT", -4, 0)
     r.where:SetText(where(e.holding))
     r.where:ClearAllPoints()
     r.where:SetPoint("RIGHT", r.wowhead, "LEFT", -10, 0)
-    r.name:SetText(ns.Hi(item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
-    r.name:SetTextColor(unpack(S.QualityColor(item.quality)))
-    r.name:ClearAllPoints()
-    r.name:SetPoint("TOPLEFT", 38, -12)
-    -- Measured, not anchored: the name gets what the buttons and "bags"/"bank" leave.
-    local right = r.choice:GetWidth() + 4 + r.wowhead:GetWidth() + 10 + S.Measure(where(e.holding), 12) + 10
-    local avail = width - 38 - right
+    -- Your tags follow the name, quietly.
+    local tags = #(e.v.tags or {}) > 0 and not tagFilter and S.Paint("   " .. table.concat(e.v.tags, ", "), C.dim) or ""
+    r.name:SetText(ns.Hi(item.name) .. (e.v.count > 1 and S.Paint("  ×" .. e.v.count, C.grey) or "") .. tags)
+    r.name:SetTextColor(unpack(S.QualityText(item.quality)))
+    -- Measured, not anchored: the words get what the buttons and "bags"/"bank" leave.
+    local right = 6 + r.choice:GetWidth() + 4 + r.wowhead:GetWidth() + 10 + S.Measure(where(e.holding), 12) + 12
+    local avail = width - TEXT_X - right
     r.name:SetWidth(avail)
-    local nameH = math.max(15, r.name:GetStringHeight())
-    -- Tags follow the name when both fit on its line; otherwise they get a line of their own.
-    local tags = e.v.tags or {}
-    local tagsW = 0
-    for _, t in ipairs(tags) do tagsW = tagsW + 6 + tagWidth(t) end
-    local plainW = S.Measure(item.name .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""), 13)
-    local inline = plainW + tagsW <= avail
-    local tx, ty = inline and (38 + plainW + 6) or 38, inline and -11 or -(12 + nameH + 4)
-    local tagH = (#tags > 0 and not inline) and (TAG_H + 4) or 0
-    for i, t in ipairs(tags) do
-      local b = tagBox(r, i)
-      local w = tagWidth(t)
-      if not inline and tx > 38 and tx + w > width then
-        tx, ty, tagH = 38, ty - (TAG_H + 4), tagH + TAG_H + 4
-      end
-      local c = tagColor(t)
-      S.Box(b, C.bg, { c[1] * 0.45, c[2] * 0.45, c[3] * 0.45, 1 })
-      b.text:SetText(t)
-      b.text:SetTextColor(c[1], c[2], c[3], 1)
-      b:SetWidth(w)
-      b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", tx, ty)
-      b:Show()
-      tx = tx + w + 6
-    end
-    for i = #tags + 1, #(r.tagBoxes or {}) do r.tagBoxes[i]:Hide() end
-    nameH = nameH + tagH
-    r.why:ClearAllPoints()
-    r.why:SetPoint("TOPLEFT", 38, -(12 + nameH + 7))
-    r.why:SetWidth(width - 38)
-    local why = e.v.why or ""
+    r.why:SetWidth(avail)
+    local why = ns.RowReason(e.v)
     if searching and e.how == "quest" and e.matchQuest then
       local st = ns.Quests.Status(e.matchQuest)
       local where = st == "log" and "in your log" or st == "done" and "done" or "not started"
-      why = "|cfff0c14bMatches quest:|r " .. e.matchQuest.name .. " (" .. where .. ") · " .. why
+      why = S.Paint("Matches quest: ", C.quest) .. e.matchQuest.name .. " (" .. where .. ") · " .. why
     end
     r.why:SetText(ns.Hi(why))
-    local h = 12 + nameH + 7 + r.why:GetStringHeight() + 8
+    local nameH = r.name:GetStringHeight()
+    local textH = nameH + 3 + r.why:GetStringHeight()
+    local h = math.max(ICON + 2, textH) + 12
+    r.name:ClearAllPoints()
+    r.name:SetPoint("TOPLEFT", TEXT_X, -(h - textH) / 2)
+    r.why:ClearAllPoints()
+    r.why:SetPoint("TOPLEFT", TEXT_X, -((h - textH) / 2 + nameH + 3))
     r:SetHeight(h)
     r:Show()
     y = y + h
@@ -605,7 +626,7 @@ function ns.OpenAltPicker(anchor)
     altMenu:SetFrameStrata("DIALOG")
     altMenu:SetFrameLevel(altCatcher:GetFrameLevel() + 10)
     altMenu:EnableMouse(true)
-    S.Box(altMenu, { 0.06, 0.07, 0.08, 0.98 }, C.line)
+    S.Box(altMenu, C.menu, C.border)
     altMenu:SetScript("OnHide", function() altCatcher:Hide() end)
     tinsert(UISpecialFrames, "PurrgeAltPicker")
     altMenu.rows = {}
@@ -644,9 +665,9 @@ function ns.OpenAltPicker(anchor)
     local r = altRow(i)
     r.value, r.typing = it.value, nil
     r.name:SetText(it.text)
-    r.name:SetTextColor(unpack(it.value == picked and C.gold or C.text))
+    r.name:SetTextColor(unpack(it.value == picked and C.accent or C.text))
     r.note:SetText(it.note)
-    r.note:SetTextColor(unpack(it.value == picked and C.gold or C.dim))
+    r.note:SetTextColor(unpack(it.value == picked and C.accent or C.dim))
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 1, -y)
     r:SetWidth(w - 2)
@@ -660,7 +681,7 @@ function ns.OpenAltPicker(anchor)
   local none = altRow(#items + 1)
   none.value, none.typing = nil, nil
   none.name:SetText("No auction alt")
-  none.name:SetTextColor(unpack(picked and C.dim or C.gold))
+  none.name:SetTextColor(unpack(picked and C.dim or C.accent))
   none.note:SetText("")
   none:ClearAllPoints()
   none:SetPoint("TOPLEFT", 1, -y)
@@ -681,7 +702,7 @@ function ns.OpenAltPicker(anchor)
   if not altMenu.input then
     local box = CreateFrame("Frame", nil, altMenu)
     box:SetHeight(22)
-    S.Box(box, C.panel, C.gold)
+    S.OnAccent(function() S.Box(box, C.panel, C.accent) end)
     local edit = CreateFrame("EditBox", nil, box)
     edit:SetPoint("TOPLEFT", 8, -2)
     edit:SetPoint("BOTTOMRIGHT", -8, 2)

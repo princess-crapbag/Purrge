@@ -7,7 +7,8 @@ local S = ns.Style
 local C = S.colors
 
 local M = "Interface\\AddOns\\Purrge\\Media\\Mark-"
-local ROW_H, ICON, PAD, GAP = 22, 14, 6, 8
+local ROW_H, ICON, PAD, GAP = 24, 14, 6, 8
+local INDENT, HEAD_H = 12, 24 -- rows run edge to edge; their words start this far in
 
 ---------------------------------------------------------------------------
 -- The button
@@ -16,12 +17,14 @@ local ROW_H, ICON, PAD, GAP = 22, 14, 6, 8
 -- What the button says for each verdict, and its mark.
 local SHORT = {
   DELETE = "Delete", VENDOR = "Vendor", AUCTION = "Auction", ALT = "Send to alt",
-  OPTIONAL = "Optional", CHECK = "Check", CALL = "Decide", KEPT = "Keep", KEEP = "Keep",
+  OPTIONAL = "Optional", CHECK = "Decide", CALL = "Decide", KEPT = "Keep", KEEP = "Keep",
 }
+-- The mark that goes with each verdict.
 local LOOK = {
   DELETE = "delete", VENDOR = "sell", AUCTION = "auction", ALT = "alt",
   OPTIONAL = "keep", CHECK = "call", CALL = "call", KEPT = "keep", KEEP = "keep",
 }
+ns.CHOICE_LOOK = LOOK
 
 local BTN_ICON, BTN_PAD, CHEV = 12, 9, 10
 local fixed
@@ -42,13 +45,8 @@ function ns.ChoiceButton(parent)
   b.icon:SetPoint("LEFT", BTN_PAD, 0)
   b.label:ClearAllPoints()
   b.label:SetPoint("LEFT", b.icon, "RIGHT", 6, 0)
-  b.chev = b:CreateTexture(nil, "OVERLAY")
-  b.chev:SetTexture(M .. "arrow")
-  b.chev:SetSize(CHEV, CHEV)
-  b.chev:SetRotation(-math.pi / 2) -- the right-pointing arrow, turned to point down
-  b.chev:SetVertexColor(unpack(C.dim))
+  b.chev = S.Chevron(b)
   b.chev:SetPoint("RIGHT", -BTN_PAD, 0)
-  b.outlineOn = true
   b:SetWidth(ns.ChoiceButtonWidth())
   return b
 end
@@ -63,10 +61,8 @@ function ns.PaintChoice(b, itemID, itemName, v)
   color = color or { 1, 1, 1 }
   b.icon:SetTexture(tex)
   b.icon:SetVertexColor(color[1], color[2], color[3], 1)
-  b.textColor = C.text
-  -- Your own choice is outlined in its color; Purrge's, a rule's or last time's is plain.
   local from = v and v.choice and v.choice.source
-  b:SetOn(from == "you", { color[1], color[2], color[3], 1 })
+  b:Paint()
   b.tip = (from == "you" and "Your choice. " or from == "rule" and "From your rule. "
     or from == "seen" and "From what you did last time. " or "Purrge's pick. ")
     .. "Click to choose what happens to it, on all your characters."
@@ -81,25 +77,31 @@ local menu, catcher
 local function makeRow(parent)
   local b = CreateFrame("Button", nil, parent)
   b:SetHeight(ROW_H)
-  b.hl = b:CreateTexture(nil, "BACKGROUND")
-  b.hl:SetTexture("Interface\\AddOns\\Purrge\\Media\\Round4.tga")
-  if b.hl.SetTextureSliceMargins then b.hl:SetTextureSliceMargins(4, 4, 4, 4) end
+  b.hl = b:CreateTexture(nil, "BACKGROUND", nil, 2)
   b.hl:SetAllPoints()
+  -- What's picked has the accent's edge at its left.
+  b.edge = b:CreateTexture(nil, "ARTWORK")
+  b.edge:SetPoint("TOPLEFT")
+  b.edge:SetPoint("BOTTOMLEFT")
+  b.edge:SetWidth(2)
   b.icon = b:CreateTexture(nil, "OVERLAY")
   b.icon:SetSize(ICON, ICON)
-  b.icon:SetPoint("LEFT", PAD, 0)
+  b.icon:SetPoint("LEFT", INDENT, 0)
   b.label = S.Text(b, 12)
   b.label:SetWordWrap(false)
   b.label:SetPoint("LEFT", b.icon, "RIGHT", GAP, 0)
   b.note = S.Text(b, 12, C.dim)
   b.note:SetWordWrap(false)
   b.note:SetJustifyH("RIGHT")
-  b.note:SetPoint("RIGHT", -PAD, 0)
+  b.note:SetPoint("RIGHT", -INDENT, 0)
   b:SetScript("OnEnter", function(self) self.hover = true self:Paint() end)
   b:SetScript("OnLeave", function(self) self.hover = false self:Paint() end)
   function b:Paint()
-    local c = (self.selected or self.hover) and C.hover or { 0, 0, 0, 0 }
-    self.hl:SetVertexColor(c[1], c[2], c[3], c[4] or 1)
+    self.hl:SetShown(self.selected or self.hover or false)
+    self.hl:SetColorTexture(unpack(self.hover and C.hover or C.accentFill))
+    self.edge:SetShown(self.selected or false)
+    self.edge:SetColorTexture(unpack(C.accent))
+    self.label:SetTextColor(unpack(self.textColor or self.selected and C.accent or C.text))
   end
   return b
 end
@@ -115,11 +117,12 @@ local function build()
   menu:SetFrameStrata("DIALOG")
   menu:SetFrameLevel(catcher:GetFrameLevel() + 10)
   menu:EnableMouse(true)
-  S.Box(menu, { 0.06, 0.07, 0.08, 0.98 }, C.line)
+  S.Box(menu, C.menu, C.border)
   menu:SetScript("OnHide", function() catcher:Hide() end)
   tinsert(UISpecialFrames, "PurrgeChoiceMenu")
   menu.rows = {}
   menu.seps = {}
+  menu.heads = {}
   menu:Hide()
 end
 
@@ -141,23 +144,24 @@ function ns.ChoiceOptions(anchor, itemID, itemName)
   local function choose(kind) ns.Choose(itemID, itemName, kind) end
 
   local options = {}
-  options[#options + 1] = { label = "Let Purrge decide", note = autoNote(itemID, v), tex = M .. "dot", color = C.dim,
+  options[#options + 1] = { label = "Let Purrge decide", note = autoNote(itemID, v),
     selected = yours == nil and not tag, run = function() choose(nil) end }
   options[#options + 1] = { sep = true }
+  options[#options + 1] = { head = "ON ALL YOUR CHARACTERS" }
   for _, kind in ipairs({ "delete", "sell", "auction", "alt", "keep" }) do
     local tex, color = ns.MarkLook(kind)
-    options[#options + 1] = { label = ns.ChoiceLabel(kind), tex = tex, color = color,
+    options[#options + 1] = { label = kind == "delete" and "Mark to delete" or ns.ChoiceLabel(kind), tex = tex, color = color,
+      note = kind == "delete" and "nothing deleted yet" or nil,
       selected = yours == kind and not (kind == "keep" and noted), run = function() choose(kind) end }
   end
   local tex, color = ns.MarkLook("keep")
   options[#options + 1] = { label = "Keep, with a note or tag…", tex = tex, color = color,
     note = noted and (mark.note and "noted" or "tagged") or nil, selected = noted,
     run = function() ns.KeepDialog(itemID, itemName) end }
-  options[#options + 1] = { sep = true }
   local qtex, qcolor = ns.MarkLook("notstarted")
   options[#options + 1] = { label = "For a quest…", note = tag and tag.q.name or nil, tex = qtex, color = qcolor,
     selected = tag ~= nil, run = function() ns.OpenQuestPicker(anchor, itemID) end }
-  -- Skip for good, for the war effort and other repeatable hand-ins this item is for.
+  -- Skip for good, for the war effort and other repeatable turn-ins this item is for.
   local warN, other = 0, nil
   for _, r in ipairs(ns.Quests.ForItem(itemID)) do
     if ns.IsWarEffort(r.q) then warN = warN + 1
@@ -174,8 +178,8 @@ function ns.ChoiceOptions(anchor, itemID, itemName)
   local held = ns.Holdings()[itemID]
   if held and held.bags then
     options[#options + 1] = { sep = true }
-    options[#options + 1] = { label = "Delete it now…", tex = M .. "x", color = { 1.00, 0.55, 0.50 },
-      textColor = { 1.00, 0.55, 0.50, 1 }, run = function() ns.ConfirmDelete(itemID) end }
+    options[#options + 1] = { head = "RIGHT NOW" }
+    options[#options + 1] = { label = "Delete it now…", note = "asks first", textColor = C.red, run = function() ns.ConfirmDelete(itemID) end }
   end
   return options
 end
@@ -184,13 +188,15 @@ end
 function ns.ChoiceMenuWidth(options)
   local width = 0
   for _, o in ipairs(options) do
-    if not o.sep then
-      local w = PAD + ICON + GAP + S.Measure(o.label, 12) + PAD
-      if o.note then w = w + 16 + S.Measure(o.note, 12) end
+    if o.head then
+      width = math.max(width, 2 * INDENT + S.Measure(o.head, 11))
+    elseif not o.sep then
+      local w = INDENT + ICON + GAP + S.Measure(o.label, 12) + INDENT
+      if o.note then w = w + 20 + S.Measure(o.note, 12) end
       width = math.max(width, w)
     end
   end
-  return math.ceil(width) + 2 * PAD
+  return math.ceil(width) + 2
 end
 
 -- Open the menu under a button for one item.
@@ -205,7 +211,7 @@ function ns.OpenMenu(anchor, key, options)
   menu.itemID = key
   local width = ns.ChoiceMenuWidth(options)
 
-  local y, r, s = PAD, 0, 0
+  local y, r, s, h = PAD, 0, 0, 0
   for _, o in ipairs(options) do
     if o.sep then
       s = s + 1
@@ -217,19 +223,28 @@ function ns.OpenMenu(anchor, key, options)
         menu.seps[s] = line
       end
       line:ClearAllPoints()
-      line:SetPoint("TOPLEFT", PAD, -(y + 3))
-      line:SetPoint("TOPRIGHT", -PAD, -(y + 3))
+      line:SetPoint("TOPLEFT", 1, -(y + 4))
+      line:SetPoint("TOPRIGHT", -1, -(y + 4))
       line:Show()
-      y = y + 7
+      y = y + 9
+    elseif o.head then
+      h = h + 1
+      local head = menu.heads[h] or S.Section(menu)
+      menu.heads[h] = head
+      head:SetText(o.head)
+      head:ClearAllPoints()
+      head:SetPoint("TOPLEFT", INDENT, -(y + 6))
+      head:Show()
+      y = y + HEAD_H
     else
       r = r + 1
       local row = menu.rows[r]
       if not row then row = makeRow(menu) menu.rows[r] = row end
       row:ClearAllPoints()
-      row:SetPoint("TOPLEFT", PAD, -y)
-      row:SetPoint("TOPRIGHT", -PAD, -y)
+      row:SetPoint("TOPLEFT", 1, -y)
+      row:SetPoint("TOPRIGHT", -1, -y)
       row.label:SetText(o.label)
-      row.label:SetTextColor(unpack(o.textColor or C.text))
+      row.textColor = o.textColor
       row.note:SetText(o.note or "")
       if o.tex then
         row.icon:SetTexture(o.tex)
@@ -248,6 +263,7 @@ function ns.OpenMenu(anchor, key, options)
   end
   for i = r + 1, #menu.rows do menu.rows[i]:Hide() end
   for i = s + 1, #menu.seps do menu.seps[i]:Hide() end
+  for i = h + 1, #menu.heads do menu.heads[i]:Hide() end
 
   menu:SetSize(width, y + PAD)
   menu:ClearAllPoints()

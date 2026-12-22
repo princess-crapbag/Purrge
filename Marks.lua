@@ -6,24 +6,20 @@ local _, ns = ...
 local Q, S = ns.Quests, ns.Style
 
 local M = "Interface\\AddOns\\Purrge\\Media\\Mark-"
-local RED = { 1.00, 0.30, 0.26 }
-local BLUE = { 0.56, 0.72, 0.92 }
-local GREEN = { 0.30, 0.80, 0.42 }
+local QUEST = S.colors.quest
 
--- The kinds of mark, in the order the Settings tab lists them.
+-- The kinds of mark, in the order the Settings tab lists them: quest marks, then what to do.
 ns.MARKS = {
-  { key = "accept",  label = "Right-click to accept its quest", on = true,
-    tex = "Interface\\GossipFrame\\AvailableQuestIcon", large = true },
-  { key = "notstarted", label = "Quest not started", on = true, tex = M .. "bang", color = { 0.95, 0.82, 0.29 } },
-  { key = "turnin",  label = "Turn in now (crawling outline)", on = true, tex = M .. "ants",
-    color = { 1.00, 0.82, 0.12 }, outline = true },
-  { key = "working", label = "Still working on", on = true, tex = M .. "dot", color = { 0.94, 0.76, 0.29 } },
-  { key = "delete",  label = "Can delete", on = true, tex = M .. "x", color = RED },
-  { key = "sell",    label = "Sell to a vendor", on = true, tex = M .. "coin", color = RED },
-  { key = "auction", label = "Sell on the auction house", on = true, tex = M .. "coin", color = GREEN },
-  { key = "call",    label = "Your call, or check", on = true, tex = M .. "question", color = { 1.00, 0.62, 0.18 } },
-  { key = "alt",     label = "Send to an alt", on = true, tex = M .. "arrow", color = { 0.50, 0.82, 0.78 } },
-  { key = "keep",    label = "Keep (consumables, keys, adventurer prep…)", on = false, tex = M .. "dot", color = BLUE },
+  { key = "accept",  label = "Starts a quest (right-click it)", on = true, quest = true, tex = M .. "accept", color = QUEST, large = true },
+  { key = "notstarted", label = "Quest not started", on = true, quest = true, tex = M .. "bang", color = QUEST },
+  { key = "turnin",  label = "Turn in now", on = true, quest = true, tex = M .. "ants", color = QUEST, outline = true },
+  { key = "working", label = "Quest in progress", on = true, quest = true, tex = M .. "half", color = QUEST },
+  { key = "delete",  label = "Delete", on = true, tex = M .. "x", color = { 1.00, 0.36, 0.32 } },
+  { key = "sell",    label = "Sell to a vendor", on = true, tex = M .. "vendor", color = { 0.86, 0.79, 0.67 } },
+  { key = "auction", label = "Sell on the auction house", on = true, tex = M .. "tag", color = { 0.30, 0.80, 0.42 } },
+  { key = "alt",     label = "Send to alt", on = true, tex = M .. "arrow", color = { 0.50, 0.82, 0.78 } },
+  { key = "call",    label = "Your call", on = true, tex = M .. "question", color = { 1.00, 0.62, 0.18 } },
+  { key = "keep",    label = "Keep", on = false, tex = M .. "dot", color = { 0.56, 0.72, 0.92 } },
 }
 local byKey = {}
 for _, m in ipairs(ns.MARKS) do byKey[m.key] = m end
@@ -35,6 +31,7 @@ local KEEP_ICONS = {
   prep = M .. "pack",
   other = M .. "dot",
 }
+ns.KEEP_KINDS = { { "consumable", "Consumables" }, { "key", "Keys" }, { "prep", "Adventurer prep" }, { "other", "Everything else" } }
 local HEARTHSTONE = 6948
 
 -- consumable, key, prep (Hearthstone, and items that open a dungeon or summon its boss) or other.
@@ -55,6 +52,14 @@ end
 function ns.SetMarkOn(key, on)
   ns.db.ui.marks = ns.db.ui.marks or {}
   ns.db.ui.marks[key] = on and true or false
+  ns.UpdateCategories(true)
+end
+
+-- Keep marks are quiet (small and faint) unless you ask for them full size: they're on most
+-- of your bag, and the ones to act on should stand out.
+function ns.KeepQuiet() return not ns.db.ui.keepLoud end
+function ns.SetKeepQuiet(quiet)
+  ns.db.ui.keepLoud = not quiet or nil
   ns.UpdateCategories(true)
 end
 
@@ -85,9 +90,9 @@ end
 -- What the picker offers, in order: { kind, variant, label }.
 ns.MARK_CHOICES = {
   { "notstarted", nil, "Quest not started" },
-  { "working", nil, "Still working on" },
+  { "working", nil, "Quest in progress" },
   { "turnin", nil, "Turn in now (crawling outline)" },
-  { "delete", nil, "Can delete" },
+  { "delete", nil, "Delete" },
   { "sell", nil, "Sell to a vendor" },
   { "auction", nil, "Sell on the auction house" },
   { "call", nil, "Your call" },
@@ -220,9 +225,9 @@ function ns.RebuildMarks()
   return table.concat(parts, ",")
 end
 
-local SMALL, LARGE = 16, 26
+local SMALL, LARGE, QUIET = 16, 26, 11
 local DASH = "Interface\\AddOns\\Purrge\\Media\\Dash-"
-local ANT_GOLD = { 1.00, 0.82, 0.12 }
+local ANT_GOLD = QUEST
 local ANT_LINE, ANT_PERIOD, ANT_SPEED = 1, 16, 24 -- pixels thick, pixels per dash, pixels a second
 
 ---------------------------------------------------------------------------
@@ -352,21 +357,18 @@ local function paint(btn, data)
   m:ClearAllPoints()
   m.icon:ClearAllPoints()
   m.shadow:ClearAllPoints()
-  if def.large then
-    m:SetSize(LARGE, LARGE)
-    m:SetPoint("CENTER", btn, "CENTER", 0, 0)
-    m.icon:SetAllPoints()
-    m.shadow:Hide()
-  else
-    m:SetSize(SMALL, SMALL)
-    m:SetPoint("TOPRIGHT", btn, "TOPRIGHT", 0, 0)
-    m.icon:SetAllPoints()
-    -- The same shape in black, a pixel larger all round, sits behind the icon.
-    m.shadow:SetTexture(tex)
-    m.shadow:SetPoint("TOPLEFT", m, "TOPLEFT", -1, 1)
-    m.shadow:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 1, -1)
-    m.shadow:Show()
-  end
+  local quiet = kind == "keep" and ns.KeepQuiet()
+  local size = def.large and LARGE or quiet and QUIET or SMALL
+  m:SetSize(size, size)
+  if def.large then m:SetPoint("CENTER", btn, "CENTER", 0, 0)
+  else m:SetPoint("TOPRIGHT", btn, "TOPRIGHT", quiet and -2 or 0, quiet and -2 or 0) end
+  m:SetAlpha(quiet and 0.6 or 1)
+  m.icon:SetAllPoints()
+  -- The same shape in black, a pixel larger all round, sits behind the icon.
+  m.shadow:SetTexture(tex)
+  m.shadow:SetPoint("TOPLEFT", m, "TOPLEFT", -1, 1)
+  m.shadow:SetPoint("BOTTOMRIGHT", m, "BOTTOMRIGHT", 1, -1)
+  m.shadow:Show()
   m.icon:SetTexture(tex)
   local c = color or { 1, 1, 1 }
   m.icon:SetVertexColor(c[1], c[2], c[3], 1)
@@ -380,11 +382,9 @@ function ns.RegisterMarks()
 end
 
 ---------------------------------------------------------------------------
--- Show where an item is: a gold box around each of its slots in the open bags and bank,
+-- Show where an item is: a box around each of its slots in the open bags and bank,
 -- while you hover its row.
 ---------------------------------------------------------------------------
-
-local LIT_GOLD = { 1.00, 0.82, 0.12, 1 }
 
 local function light(btn)
   local f = lit[btn]
@@ -397,7 +397,7 @@ local function light(btn)
   f.edges = {}
   for i, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
     local t = f:CreateTexture(nil, "OVERLAY")
-    t:SetColorTexture(unpack(LIT_GOLD))
+    S.OnAccent(function() t:SetColorTexture(unpack(S.colors.accent)) end)
     if side == "TOP" or side == "BOTTOM" then
       t:SetHeight(2)
       t:SetPoint(side .. "LEFT")

@@ -100,7 +100,7 @@ local function build()
   box:SetFrameStrata("DIALOG")
   box:SetPoint("CENTER", 0, 80)
   box:EnableMouse(true)
-  S.Box(box, C.bg, C.gold)
+  S.OnAccent(function() S.Box(box, C.bg, C.accent) end)
   tinsert(UISpecialFrames, "PurrgeDeleteGroup")
   box.title = S.Text(box, 14)
   box.title:SetPoint("TOPLEFT", 14, -14)
@@ -110,7 +110,7 @@ local function build()
   box.rows = {}
   box.more = S.Text(box.list, 12, C.dim)
   box.go = S.Button(box, "", function() box:Go() end)
-  box.go.textColor = { 1.00, 0.55, 0.50, 1 }
+  box.go.textColor = C.red
   box.go:Paint()
   box.cancel = S.Button(box, CANCEL or "Cancel", function() box:Hide() end)
   box.note = S.Text(box, 12, C.dim)
@@ -146,7 +146,7 @@ local function build()
       r:SetPoint("TOPLEFT", 8, -ly)
       r:SetWidth(w - 28 - 16)
       r:SetText(e.text)
-      r:SetTextColor(unpack(S.QualityColor(e.quality)))
+      r:SetTextColor(unpack(S.QualityText(e.quality)))
       r:Show()
       ly = ly + 18
     end

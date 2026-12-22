@@ -227,7 +227,7 @@ function ns.GearVerdict(itemID, item, g)
   if k == "wearing" then
     return "KEEP", "You're wearing it."
   elseif k == "quest" then
-    return "KEEP", g.quest .. " needs it, and you haven't done that quest yet. Keep it until you hand it in."
+    return "KEEP", g.quest .. " needs it, and you haven't done that quest yet. Keep it until you turn it in."
   elseif k == "cantwear" then
     if g.at then
       return "KEEP", g.cant .. ": a " .. className() .. " can wear it from level " .. g.at .. "."
@@ -263,11 +263,11 @@ end
 ---------------------------------------------------------------------------
 
 ns.GEAR_GROUPS = {
-  { key = "sell",  label = "Sell",        short = "Sell",        color = { 1.00, 0.42, 0.37 } },
-  { key = "quest", label = "For a quest", short = "For a quest", color = { 0.44, 0.71, 1.00 } },
-  { key = "try",   label = "Try it on",   short = "Try on",      color = { 0.42, 0.82, 0.48 } },
+  { key = "sell",  label = "Sell",        short = "Sell",        color = { 0.79, 0.72, 0.60 } },
+  { key = "quest", label = "For a quest", short = "For a quest", color = { 1.00, 0.82, 0.12 } },
+  { key = "try",   label = "Try it on",   short = "Try on",      color = { 0.30, 0.80, 0.42 } },
   { key = "call",  label = "Your call",   short = "Your call",   color = { 1.00, 0.62, 0.18 } },
-  { key = "keep",  label = "Keep",        short = "Keep",        color = { 0.71, 0.69, 0.64 } },
+  { key = "keep",  label = "Keep",        short = "Keep",        color = { 0.56, 0.72, 0.92 } },
 }
 ns.GEAR_GROUP = {}
 for i, g in ipairs(ns.GEAR_GROUPS) do g.order = i ns.GEAR_GROUP[g.key] = g end
@@ -299,6 +299,18 @@ function ns.GearLine(v)
   if k == "resist" then return g.slot .. " · " .. g.resist .. " resistance" end
   if k == "set" then return g.slot .. " · you wear " .. w.name .. ", part of a set" end
   return g.slot .. " · you wear " .. w.name
+end
+
+-- The same with the comparison in words, for rows that don't show the two levels.
+function ns.GearShort(v)
+  local g = v.gear
+  if not g then return nil end
+  local k, w = g.kind, g.worn
+  if k == "worse" then return g.slot .. " · worse than your " .. w.name .. ", " .. g.level .. " against " .. w.level end
+  if k == "same" then return g.slot .. " · same level as your " .. w.name .. ", " .. w.level end
+  if k == "better" then return g.slot .. " · higher than your " .. w.name .. ", " .. g.level .. " against " .. w.level end
+  if k == "set" then return g.slot .. " · your " .. w.name .. " is part of a set you wear" end
+  return ns.GearLine(v)
 end
 
 -- Two item levels side by side make sense for these.

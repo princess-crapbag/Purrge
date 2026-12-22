@@ -178,16 +178,16 @@ function ns.MailButtonText(who, isAlt, sure, stacks, attached)
     return "Mail full · " .. n .. " more", "A mail holds " .. MAX .. ". Press Send, then add the rest.", "idle"
   end
   local adding = math.min(n, room)
-  local lines = { "|cfff0c14bAdd " .. plural(adding) .. " to this mail|r" }
+  local lines = { S.Paint("Add " .. plural(adding) .. " to this mail", C.accent) }
   for i = 1, adding do
     local s = stacks[i]
     lines[#lines + 1] = s.name .. (s.count > 1 and (" ×" .. s.count) or "")
   end
-  if n > adding then lines[#lines + 1] = "|cff9d978a" .. (n - adding) .. " more after you send this one.|r" end
+  if n > adding then lines[#lines + 1] = S.Paint((n - adding) .. " more after you send this one.", C.dim) end
   if not sure then
-    lines[#lines + 1] = "|cffff9e2ePurrge doesn't know " .. who .. "'s last name yet, so check the To box. Logging in to " .. who .. " once teaches it.|r"
+    lines[#lines + 1] = S.Paint("Purrge doesn't know " .. who .. "'s last name yet, so check the To box. Logging in to " .. who .. " once teaches it.", C.orange)
   end
-  lines[#lines + 1] = "|cff9d978aYou still press Send yourself.|r"
+  lines[#lines + 1] = S.Paint("You still press Send yourself.", C.dim)
   return "Add " .. (n > adding and (adding .. " of " .. n) or n) .. " for " .. who, table.concat(lines, "\n"), "go"
 end
 
@@ -208,7 +208,7 @@ local function paint()
   if not busy then label, tip, kind = ns.MailButtonText(who, isAlt, sure, ns.MailStacks(isAlt), attachedCount()) end
   if button.shownLabel ~= label or button.tip ~= tip then
     button.shownLabel, button.tip = label, tip
-    button.textColor = kind == "done" and C.teal or kind == "idle" and C.dim or nil
+    button.textColor = kind == "done" and C.green or kind == "idle" and C.dim or nil
     button:SetLabel(label)
     button:SetOn(kind == "go")
     if GameTooltip:IsOwned(button) then

@@ -1,4 +1,4 @@
--- Turn-ins tab: every quest in your log that's ready to hand in, as a route of stops
+-- Turn-ins tab: every quest in your log that's ready to turn in, as a route of stops
 -- ordered from where you are, with TomTom waypoints.
 
 local _, ns = ...
@@ -328,48 +328,24 @@ end
 ---------------------------------------------------------------------------
 
 function tab.Draw(page, width)
-  local y = ns.RouteSwitch(page, "turnin")
+  local y = ns.RouteSwitch(page, "turnin", width)
   local route = ns.RouteSteps("turnin")
 
-  local top = page.top
-  if not top then
-    top = CreateFrame("Frame", nil, page)
-    top.text = S.Text(top, 14)
-    top.text:SetWordWrap(false)
-    top.text:SetPoint("TOPLEFT", 0, -6)
-    top.text:SetPoint("RIGHT", 0, 0)
-    top.sub = S.Text(top, 12, C.dim)
-    page.top = top
-  end
-  top:ClearAllPoints()
-  top:SetPoint("TOPLEFT", 0, -y)
-  top:SetWidth(width)
-  if route.ready == 0 then
-    top.text:SetText("Nothing in your quest log is ready to turn in yet.")
-  else
-    top.text:SetText(route.ready .. " ready to turn in · " .. route.steps .. (route.steps == 1 and " step" or " steps"))
-  end
-  top.sub:ClearAllPoints()
-  top.sub:SetPoint("TOPLEFT", 0, -30)
-  top.sub:SetWidth(width)
-  top.sub:SetText((route.notReady > 0 and (route.notReady .. " other quests in your log aren't finished yet. ") or "")
+  local intro = page.intro or S.Text(page, 12, C.dim)
+  page.intro = intro
+  intro:ClearAllPoints()
+  intro:SetPoint("TOPLEFT", 0, -y)
+  intro:SetWidth(width)
+  intro:SetText((route.ready == 0 and "Nothing in your quest log is ready to turn in yet. " or "")
+    .. (route.notReady > 0 and (route.notReady .. " other quests in your log aren't finished yet. ") or "")
     .. "The route starts where you are, goes zone to zone along borders, and takes the nearest stop next within each zone.")
-  local th = 30 + top.sub:GetStringHeight() + 10
-  if route.steps > 0 then
-    th = th + ns.RouteMapButton(top, "turnin", 0, th) + 12
-  else
-    if top.routeMapButton then top.routeMapButton:Hide() end
-    if top.clearRouteButton then top.clearRouteButton:Hide() end
-    th = th + 2
-  end
-  top:SetHeight(th)
-  y = y + th
+  y = y + intro:GetStringHeight() + 12
 
   -- Before you leave: what the route needs that's still in the bank.
   local leave = page.leave
   if not leave then
     leave = CreateFrame("Frame", nil, page)
-    leave.title = S.Text(leave, 14)
+    leave.title = S.Text(leave, 13)
     leave.title:SetWordWrap(false)
     leave.action = S.Button(leave, "", function(self) if self.run then self.run() end end, 12)
     leave.action:SetPoint("TOPRIGHT", -10, -6)
@@ -387,19 +363,21 @@ function tab.Draw(page, width)
     leave.title:SetPoint("TOPLEFT", 12, -10)
     local inner
     if #needs == 0 then
-      S.Box(leave, C.panel, C.teal)
-      leave.title:SetTextColor(unpack(C.teal))
+      S.Box(leave, { 0, 0, 0, 0 }, { 0, 0, 0, 0 })
+      leave.title:ClearAllPoints()
+      leave.title:SetPoint("TOPLEFT", 0, 0)
+      leave.title:SetTextColor(unpack(C.green))
       leave.title:SetPoint("RIGHT", -12, 0)
       leave.title:SetText("Everything this route needs is in your bags.")
       leave.action:Hide()
-      inner = 34
+      inner = 19
     else
       S.Box(leave, C.panel, C.orange)
       leave.title:SetTextColor(unpack(C.orange))
       leave.title:SetPoint("RIGHT", leave.action, "LEFT", -10, 0)
       leave.title:SetText("Before you leave: " .. #needs .. (#needs == 1 and " item is" or " items are") .. " in your bank")
       leave.action.plainWhenOff = true
-      leave.action:SetLabel(ns.bankOpen and "Take these out" or "Open your bank to take these out")
+      leave.action:SetLabel(ns.bankOpen and ("Move " .. #needs .. " to bags") or "Open your bank to take these out")
       leave.action:SetEnabled(ns.bankOpen == true)
       leave.action.run = function()
         local slots = {}
@@ -455,7 +433,7 @@ function tab.Draw(page, width)
   if #route.unplaced > 0 then
     if not box then
       box = CreateFrame("Frame", nil, page)
-      box.title = S.Text(box, 14, C.gold)
+      box.title = S.Text(box, 13, C.orange)
       box.title:SetWordWrap(false)
       box.title:SetPoint("TOPLEFT", 12, -10)
       box.title:SetPoint("RIGHT", -12, 0)

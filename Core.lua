@@ -29,7 +29,7 @@ ns.professionLines = {
 }
 
 function ns.Print(text)
-  print("|cfff0c14b" .. ns.title .. ":|r " .. text)
+  print(ns.Style.Paint(ns.title .. ":", ns.Style.colors.accent) .. " " .. text)
 end
 
 -- One refresh at a time, a moment after the last change.
@@ -290,6 +290,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
     ns.ScanBags()
     C_Timer.After(3, readProfessions)
     ns.Quests.Init()
+    ns.Style.FollowAccent()
     ns.Launcher.Init()
     ns.RegisterMarks()
     ns.RegisterBankRun()

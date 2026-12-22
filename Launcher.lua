@@ -1,4 +1,4 @@
--- Launcher: a small button above your bag window, and an entry in the minimap's addon menu.
+-- Launcher: a strip above your bag window, and an entry in the minimap's addon menu.
 
 local _, ns = ...
 local S = ns.Style
@@ -25,21 +25,25 @@ function ns.BagHost()
   end
 end
 
-local button
+local strip, button
 local function attach()
   local host = ns.BagHost()
   if not host then return end
-  if not button then
-    button = S.Button(UIParent, "Cleanup", function() ns.Toggle() end, 12)
-    button.tip = ns.title .. ": what to keep, sell or delete, and what to bring where you're going."
-    button:SetFrameStrata("HIGH")
+  if not strip then
+    strip = S.Strip()
+    ns.AttachBankRun(strip)
+    button = strip:Add(function(_, mouse) if mouse ~= "RightButton" then ns.Toggle() end end)
+    button.tip = "What to keep, sell or delete, and what to bring where you're going."
+    button:SetLabel("Purrge")
+    L.Paint()
   end
-  -- Sits just above the bag window's top-right corner, outside it, so it covers nothing in it.
-  button:ClearAllPoints()
-  button:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
-  button:Show()
-  button.host = host
-  ns.AttachBankRun(button)
+  strip.host = host
+  strip:Place(host)
+end
+
+-- The button is lit while the window is open.
+function L.Paint()
+  if button then button:SetOn(ns.window ~= nil and ns.window:IsShown() and true or false) end
 end
 
 function L.Init()
@@ -48,10 +52,7 @@ function L.Init()
     if f then
       f:HookScript("OnShow", attach)
       f:HookScript("OnHide", function()
-        if button and button.host == f then
-          button:Hide()
-          ns.HideBankRun()
-        end
+        if strip and strip.host == f then strip:Hide() end
       end)
     end
   end

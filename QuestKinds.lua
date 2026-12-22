@@ -1,5 +1,5 @@
 -- Kinds of quest: the Tier 0.5 chain (Dungeon Set 2), repeatable quests, and the war
--- effort. And Skip for good: hand-ins like the war effort that you never mean to do,
+-- effort. And Skip for good: turn-ins like the war effort that you never mean to do,
 -- which Purrge then leaves out everywhere.
 
 local _, ns = ...
@@ -80,7 +80,7 @@ local DONATIONS = {
   ["Uniform Supplies"] = true, ["Encrypted Twilight Texts"] = true,
 }
 
--- Skip for good is only for the war effort and hand-ins like it. Never the Tier 0.5 chain.
+-- Skip for good is only for the war effort and turn-ins like it. Never the Tier 0.5 chain.
 function ns.CanSkipForGood(q)
   if not q or ns.Tier05Step(q.id) then return false end
   return ns.IsWarEffort(q) or DONATIONS[q.name] == true

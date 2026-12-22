@@ -8,7 +8,10 @@ ns.tabs = {}
 function ns.AddTab(tab) table.insert(ns.tabs, tab) end
 
 local W, H = 660, 568 -- the default size, and the smallest it can be dragged to
-local TABS_Y = 58     -- the tab row's top: 18 px under the 40 px title bar, so it's not easy to hover the bar by mistake
+local BAR_H = 40      -- the title bar
+local TABS_Y, TABS_H = 48, 34 -- the tab row; its words sit 18 px under the title bar, so it's not easy to hover the bar by mistake
+local PAGE_Y = TABS_Y + TABS_H + 12 -- where the page starts, under the tabs' divider
+local TITLE, TITLE_SIZE, CAT = "Purrge", 16, 18
 local MAX_W, MAX_H = 1200, 1100
 local PAD = 12
 local BAR_W, BAR_GAP = 4, 8 -- the flat scroll bar, and the room left of it
@@ -35,19 +38,6 @@ function ns.ExactTime(t)
   return date("%b ", t) .. tonumber(date("%d", t)) .. " at " .. clock
 end
 
-local function ago(t)
-  if not t then return "not seen yet" end
-  local s = time() - t
-  if s < 60 then return "just now" end
-  if s < 3600 then return math.floor(s / 60) .. " min ago" end
-  if s < 86400 then
-    local h = math.floor(s / 3600)
-    return h .. (h == 1 and " hour ago" or " hours ago")
-  end
-  local d = math.floor(s / 86400)
-  return d == 1 and "yesterday" or (d .. " days ago")
-end
-
 local function build()
   local f = CreateFrame("Frame", "PurrgeFrame", UIParent)
   local size = ns.db.ui.size
@@ -64,14 +54,14 @@ local function build()
   local pos = ns.db.ui.point
   if pos then f:SetPoint(pos[1], UIParent, pos[2], pos[3], pos[4])
   elseif not besideBags(f) then f:SetPoint("CENTER") end
-  S.Box(f, C.bg, C.line)
+  S.Box(f, C.bg, C.border)
   table.insert(UISpecialFrames, "PurrgeFrame")
 
   -- Title bar (drag to move)
   local bar = CreateFrame("Frame", nil, f)
   bar:SetPoint("TOPLEFT", 1, -1)
   bar:SetPoint("TOPRIGHT", -1, -1)
-  bar:SetHeight(40)
+  bar:SetHeight(BAR_H)
   bar:EnableMouse(true)
   bar:RegisterForDrag("LeftButton")
   bar:SetScript("OnDragStart", function() GameTooltip:Hide() f:StartMoving() end)
@@ -95,57 +85,71 @@ local function build()
   end
   bar:SetScript("OnEnter", moveHint)
   bar:SetScript("OnLeave", function() GameTooltip:Hide() end)
-  -- A filled bar, so it reads as something to grab.
-  S.Box(bar, { 0.114, 0.137, 0.157, 1 }, { 0.114, 0.137, 0.157, 1 })
+  -- The bar's wash and the line under it: they light up while it can be dragged.
+  f.barFill = bar:CreateTexture(nil, "BACKGROUND")
+  f.barFill:SetAllPoints()
   local line = bar:CreateTexture(nil, "ARTWORK")
-  line:SetColorTexture(0.227, 0.267, 0.302, 1)
+  line:SetColorTexture(1, 1, 1, 1)
   line:SetPoint("BOTTOMLEFT")
   line:SetPoint("BOTTOMRIGHT")
   line:SetHeight(1)
   f.barLine = line
-  -- The grip: two columns of three dots, left of the title.
+  -- The grip: two columns of three dots at the left edge, while the bar can be dragged.
   f.dots = {}
   for col = 0, 1 do
     for row = -1, 1 do
       local d = bar:CreateTexture(nil, "OVERLAY")
       d:SetSize(2, 2)
       d:SetColorTexture(1, 1, 1, 1)
-      d:SetPoint("CENTER", bar, "LEFT", PAD + 1 + col * 4, row * 4)
+      d:SetPoint("CENTER", bar, "LEFT", 4 + col * 4, row * 4)
       f.dots[#f.dots + 1] = d
     end
   end
 
-  f.close = S.Button(bar, "Close", function() f:Hide() end)
-  f.close:SetPoint("RIGHT", -PAD + 1, 0)
+  -- A square button with an icon and no box until you point at it.
+  local function iconButton(media, size, onClick)
+    local b = S.Button(bar, "", onClick, 12)
+    b:SetSize(b:GetHeight(), b:GetHeight())
+    b.bare = true
+    b.icon = b:CreateTexture(nil, "OVERLAY")
+    b.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\" .. media)
+    b.icon:SetSize(size, size)
+    b.icon:SetPoint("CENTER")
+    local paint = b.Paint
+    function b:Paint()
+      local on = self.on
+      self.on = nil -- lit by its icon, not by a box
+      paint(self)
+      self.on = on
+      self.icon:SetVertexColor(unpack(on and C.accent or self.hovered and C.text or C.grey))
+    end
+    b:Paint()
+    return b
+  end
+
+  f.close = iconButton("Close", 12, function() f:Hide() end)
+  f.close.tip = "Close"
+  f.close:SetPoint("RIGHT", -PAD + 4, 0)
   -- One button for where you're standing: sell at a vendor, bank at the bank.
   f.here = S.Button(bar, "", function(self) if self.run then self.run() end end, 12)
-  -- Settings: a cog left of Close, lit gold while Settings is open.
-  f.cog = S.Button(bar, "", function()
+  -- Settings: a cog left of the close button, in the accent while Settings is open.
+  f.cog = iconButton("Cog", 14, function()
     if f.tabIndex == f.settingsIndex then f:SelectTab(f.lastTab or 1) else f:SelectTab(f.settingsIndex) end
-  end, 12)
-  f.cog:SetSize(f.cog:GetHeight(), f.cog:GetHeight())
-  f.cog.icon = f.cog:CreateTexture(nil, "OVERLAY")
-  f.cog.icon:SetTexture("Interface\\AddOns\\Purrge\\Media\\Cog")
-  f.cog.icon:SetSize(14, 14)
-  f.cog.icon:SetPoint("CENTER")
+  end)
   f.cog.tip = "Settings"
-  local paintCog = f.cog.Paint
-  function f.cog:Paint()
-    paintCog(self)
-    if self.icon then
-      if self.on then self.icon:SetVertexColor(0.106, 0.078, 0.031, 1)
-      else self.icon:SetVertexColor(unpack(self.hovered and C.text or C.dim)) end
-    end
-  end
-  f.cog:Paint()
   f.cog:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
   f.here:SetPoint("RIGHT", f.cog, "LEFT", -6, 0)
   f.here:Hide()
 
-  f.title = S.Text(bar, 14)
-  f.title:SetText(ns.title)
+  f.cat = bar:CreateTexture(nil, "OVERLAY")
+  f.cat:SetTexture("Interface\\AddOns\\Purrge\\Media\\Cat")
+  f.cat:SetSize(CAT, CAT)
+  f.cat:SetPoint("LEFT", PAD, 0)
+  S.OnAccent(function() f.cat:SetVertexColor(unpack(C.accent)) end)
+  f.title = S.Text(bar, TITLE_SIZE)
+  f.title:SetText(TITLE)
   f.title:SetWordWrap(false)
-  f.title:SetPoint("LEFT", PAD + 14, 0)
+  f.title:SetPoint("LEFT", PAD + CAT + 8, 0)
   f.sub = S.Text(bar, 12, C.dim)
   f.sub:SetWordWrap(false)
   f.sub:SetPoint("LEFT", f.title, "RIGHT", 10, 0)
@@ -164,14 +168,15 @@ local function build()
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     GameTooltip:AddLine("Bags read: " .. ns.ExactTime(me.bagTime), 1, 1, 1)
     GameTooltip:AddLine("Bank read: " .. (ns.bankOpen and "open now" or ns.ExactTime(me.bankTime)), 1, 1, 1)
-    GameTooltip:AddLine("Drag the title bar or the window's edge to move it.", 0.62, 0.59, 0.54)
+    GameTooltip:AddLine("Drag the title bar or the window's edge to move it.", unpack(C.dim, 1, 3))
     GameTooltip:Show()
   end)
   f.subHit:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
-  -- The edge: a 6 px frame around the whole window that drags it too, with a soft glow
-  -- outside it. Both are drawn on the window itself, under its own box, so they can never
-  -- cover it; four thin strips just outside the window catch the mouse.
+  -- The edge: a 6 px strip around the whole window that drags it too. It can't be seen until
+  -- you point at it or the title bar; then it lights up in the accent, with a soft glow
+  -- outside it. All drawn on the window itself, under its own box, so it can never cover it;
+  -- four thin strips just outside the window catch the mouse.
   local RING = 6
   f:SetClampRectInsets(-RING - 8, RING + 8, RING + 8, -RING - 8) -- keep the edge and glow on screen
   local function under(inset, sub)
@@ -205,45 +210,37 @@ local function build()
     strips[st] = true
   end
 
-  -- At rest, and hovered at each strength you can pick in Settings (Strong is the default):
-  -- edge, bar, line, text, glow, and how thick the edge and line get.
-  local REST = { fill = { 0.137, 0.165, 0.188 }, edge = { 0.227, 0.267, 0.302 }, bar = { 0.114, 0.137, 0.157 },
-    line = { 0.227, 0.267, 0.302 }, title = C.text, sub = C.dim, dots = C.dim }
+  -- How strongly it lights at each strength you can pick in Settings: how much of the accent
+  -- goes into the edge's fill and the bar, how thick the edge and line get, and the glow.
   local STRENGTH = {
-    soft = { fill = { 0.133, 0.224, 0.227 }, edge = { 0.498, 0.839, 0.761 }, bar = { 0.122, 0.192, 0.196 },
-      line = { 0.498, 0.839, 0.761 }, title = C.text, sub = C.dim, dots = { 0.498, 0.839, 0.761 },
-      edgeW = 1, lineW = 1, glowIn = 0, glowOut = 0 },
-    medium = { fill = { 0.157, 0.290, 0.278 }, edge = { 0.561, 0.890, 0.827 }, bar = { 0.141, 0.243, 0.235 },
-      line = { 0.561, 0.890, 0.827 }, title = { 0.965, 0.953, 0.918 }, sub = { 0.725, 0.827, 0.808 }, dots = { 0.659, 0.941, 0.886 },
-      edgeW = 2, lineW = 1, glowIn = 0.10, glowOut = 0.12 },
-    strong = { fill = { 0.184, 0.369, 0.353 }, edge = { 0.624, 0.941, 0.886 }, bar = { 0.169, 0.306, 0.290 },
-      line = { 0.624, 0.941, 0.886 }, title = { 1, 1, 1 }, sub = { 0.812, 0.914, 0.894 }, dots = { 0.788, 1, 0.961 },
-      edgeW = 2, lineW = 2, glowIn = 0.28, glowOut = 0.16 },
+    soft   = { fill = 0.10, bar = 0.06, edgeW = 1, lineW = 1, glowIn = 0,    glowOut = 0 },
+    medium = { fill = 0.18, bar = 0.10, edgeW = 2, lineW = 1, glowIn = 0.10, glowOut = 0.12 },
+    strong = { fill = 0.30, bar = 0.18, edgeW = 2, lineW = 2, glowIn = 0.28, glowOut = 0.16 },
   }
-  local function hoverLook() return STRENGTH[ns.db.ui.highlight or "strong"] or STRENGTH.strong end
-  local TEAL = { 0.498, 0.820, 0.761 }
-  local function mix(a, b, t) return a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t end
   local level, target = -1, 0
+  -- t: 0 at rest, 1 fully lit.
   local function paintEdge(t)
-    local HOVER = hoverLook()
-    ringFill:SetVertexColor(mix(REST.fill, HOVER.fill, t))
-    ringEdge:SetVertexColor(mix(REST.edge, HOVER.edge, t))
-    -- A thicker edge when lit: the fill steps in.
-    local inset = t > 0.5 and RING - HOVER.edgeW or RING - 1
+    local look = STRENGTH[ns.db.ui.highlight or "medium"] or STRENGTH.medium
+    local a, bg, d = C.accent, C.bg, C.line
+    local function wash(part)
+      return bg[1] + (a[1] - bg[1]) * part, bg[2] + (a[2] - bg[2]) * part, bg[3] + (a[3] - bg[3]) * part
+    end
+    local r, g, b = wash(look.fill)
+    ringFill:SetVertexColor(r, g, b, t)
+    ringEdge:SetVertexColor(a[1], a[2], a[3], t)
+    local inset = RING - look.edgeW
     ringFill:ClearAllPoints()
     ringFill:SetPoint("TOPLEFT", -inset, inset)
     ringFill:SetPoint("BOTTOMRIGHT", inset, -inset)
-    glowInner:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], HOVER.glowIn * t)
-    glowOuter:SetVertexColor(TEAL[1], TEAL[2], TEAL[3], HOVER.glowOut * t)
-    local br, bg, bb = mix(REST.bar, HOVER.bar, t)
-    S.Box(bar, { br, bg, bb, 1 }, { br, bg, bb, 1 })
-    f.barLine:SetColorTexture(mix(REST.line, HOVER.line, t))
-    f.barLine:SetHeight(t > 0.5 and HOVER.lineW or 1)
-    f.title:SetTextColor(mix(REST.title, HOVER.title, t))
-    f.sub:SetTextColor(mix(REST.sub, HOVER.sub, t))
-    for _, d in ipairs(f.dots) do d:SetVertexColor(mix(REST.dots, HOVER.dots, t)) end
+    glowInner:SetVertexColor(a[1], a[2], a[3], look.glowIn * t)
+    glowOuter:SetVertexColor(a[1], a[2], a[3], look.glowOut * t)
+    r, g, b = wash(look.bar)
+    f.barFill:SetColorTexture(r, g, b, t)
+    f.barLine:SetVertexColor(d[1] + (a[1] - d[1]) * t, d[2] + (a[2] - d[2]) * t, d[3] + (a[3] - d[3]) * t, 1)
+    f.barLine:SetHeight(t > 0.5 and look.lineW or 1)
+    for _, dot in ipairs(f.dots) do dot:SetVertexColor(a[1], a[2], a[3], t) end
   end
-  paintEdge(0)
+  S.OnAccent(function() paintEdge(math.max(level, 0)) end)
 
   -- Lit while the mouse is on something that drags (the bar, the status line or the
   -- edge: not a button on it, and not a window covering it), or while you're dragging.
@@ -297,12 +294,18 @@ local function build()
     elseif tab.under then
       -- A page inside another tab (Turn-ins in Heading out): no button of its own.
     else
-      local b = S.Button(f, tab.label, function() f:SelectTab(i) end)
-      b:SetPoint("TOPLEFT", PAD + (x - PAD), -TABS_Y)
-      x = x + b:GetWidth() + 4
+      local b = S.Tab(f, tab.label, function() f:SelectTab(i) end, 14, TABS_H, 2)
+      b:SetPoint("TOPLEFT", x, -TABS_Y)
+      x = x + b:GetWidth() + 20
       f.tabButtons[i] = b
     end
   end
+
+  local under = f:CreateTexture(nil, "ARTWORK")
+  under:SetColorTexture(unpack(C.line))
+  under:SetHeight(1)
+  under:SetPoint("TOPLEFT", 1, -(TABS_Y + TABS_H))
+  under:SetPoint("TOPRIGHT", -1, -(TABS_Y + TABS_H))
 
   -- Search, at the right end of the tab row: shared by every tab.
   local box = CreateFrame("EditBox", nil, f)
@@ -310,12 +313,15 @@ local function build()
   box:SetFont(ns.Style.Font(), 13, "")
   box:SetTextColor(unpack(C.text))
   box:SetTextInsets(26, 24, 0, 0)
-  box:SetHeight(26)
+  box:SetHeight(24)
   -- Wide enough for its hint, measured, and never into the tabs.
   local want = 26 + S.Measure("Search items and quests", 12) + 24 + 8
   box:SetWidth(math.min(math.max(want, 200), W - PAD - x - 12))
-  box:SetPoint("TOPRIGHT", -PAD, -TABS_Y)
-  S.Box(box, C.panel, C.line)
+  box:SetPoint("TOPRIGHT", -PAD, -(TABS_Y + 4))
+  local function paintBox()
+    S.Box(box, C.menu, (box:HasFocus() or box:GetText() ~= "") and C.accent or C.border)
+  end
+  S.OnAccent(paintBox)
   box.glass = box:CreateTexture(nil, "OVERLAY")
   box.glass:SetTexture("Interface\\Common\\UI-Searchbox-Icon")
   box.glass:SetSize(14, 14)
@@ -329,11 +335,13 @@ local function build()
   box.clear = CreateFrame("Button", nil, box)
   box.clear:SetSize(18, 18)
   box.clear:SetPoint("RIGHT", -4, 0)
-  box.clear.x = S.Text(box.clear, 13, C.dim)
+  box.clear.x = box.clear:CreateTexture(nil, "OVERLAY")
+  box.clear.x:SetTexture("Interface\\AddOns\\Purrge\\Media\\Close")
+  box.clear.x:SetSize(10, 10)
   box.clear.x:SetPoint("CENTER")
-  box.clear.x:SetText("x")
-  box.clear:SetScript("OnEnter", function(self) self.x:SetTextColor(unpack(C.text)) end)
-  box.clear:SetScript("OnLeave", function(self) self.x:SetTextColor(unpack(C.dim)) end)
+  box.clear.x:SetVertexColor(unpack(C.dim))
+  box.clear:SetScript("OnEnter", function(self) self.x:SetVertexColor(unpack(C.text)) end)
+  box.clear:SetScript("OnLeave", function(self) self.x:SetVertexColor(unpack(C.dim)) end)
   box.clear:SetScript("OnClick", function() box:SetText("") box:ClearFocus() end)
   local pending
   box:SetScript("OnTextChanged", function(self)
@@ -341,7 +349,7 @@ local function build()
     local empty = text == ""
     self.hint:SetShown(empty and not self:HasFocus())
     self.clear:SetShown(not empty)
-    S.Box(self, C.panel, empty and C.line or C.gold)
+    paintBox()
     ns.SetSearch(text)
     -- Redraw once typing pauses, not on every key.
     if pending then pending:Cancel() end
@@ -351,8 +359,8 @@ local function build()
       f:Redraw()
     end)
   end)
-  box:SetScript("OnEditFocusGained", function(self) self.hint:Hide() end)
-  box:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") end)
+  box:SetScript("OnEditFocusGained", function(self) self.hint:Hide() paintBox() end)
+  box:SetScript("OnEditFocusLost", function(self) self.hint:SetShown(self:GetText() == "") paintBox() end)
   box:SetScript("OnEscapePressed", function(self)
     if self:GetText() ~= "" then self:SetText("") end
     self:ClearFocus()
@@ -364,7 +372,7 @@ local function build()
   -- The page: a scroll frame whose child each tab draws into, with a thin flat bar
   -- at the right that shows only when the page is longer than the window.
   local scroll = CreateFrame("ScrollFrame", nil, f)
-  scroll:SetPoint("TOPLEFT", PAD, -(TABS_Y + 36))
+  scroll:SetPoint("TOPLEFT", PAD, -PAGE_Y)
   scroll:SetPoint("BOTTOMRIGHT", -PAD - BAR_W - BAR_GAP, PAD)
   local child = CreateFrame("Frame", nil, scroll)
   child:SetSize(f:GetWidth() - 2 * PAD - BAR_W - BAR_GAP, 10)
@@ -373,16 +381,16 @@ local function build()
   f.pages = {}
 
   local track = CreateFrame("Frame", nil, f)
-  track:SetPoint("TOPRIGHT", -PAD, -(TABS_Y + 36))
+  track:SetPoint("TOPRIGHT", -PAD, -PAGE_Y)
   track:SetPoint("BOTTOMRIGHT", -PAD, PAD + 14) -- clear of the resize corner
   track:SetWidth(BAR_W)
   S.Box(track, C.panel, C.panel)
   local thumb = CreateFrame("Frame", nil, track)
   thumb:SetWidth(BAR_W)
   thumb:EnableMouse(true)
-  S.Box(thumb, C.line, C.line)
+  S.Box(thumb, C.border, C.border)
   thumb:SetScript("OnEnter", function(self) S.Box(self, C.dim, C.dim) end)
-  thumb:SetScript("OnLeave", function(self) if not self.dragging then S.Box(self, C.line, C.line) end end)
+  thumb:SetScript("OnLeave", function(self) if not self.dragging then S.Box(self, C.border, C.border) end end)
 
   local function range() return math.max(0, child:GetHeight() - scroll:GetHeight()) end
   local function placeThumb()
@@ -416,7 +424,7 @@ local function build()
   thumb:SetScript("OnMouseUp", function(self)
     self.dragging = false
     self:SetScript("OnUpdate", nil)
-    if not self:IsMouseOver() then S.Box(self, C.line, C.line) end
+    if not self:IsMouseOver() then S.Box(self, C.border, C.border) end
   end)
 
   -- Resize from the bottom-right corner. Never smaller than the default size, which
@@ -443,23 +451,24 @@ local function build()
   end)
 
   function f:SelectTab(i)
-    if i ~= self.settingsIndex then self.lastTab = i end
+    if i ~= self.tabIndex and ns.CollapsePlaces then ns.CollapsePlaces() end
+    -- Settings isn't remembered: the window opens on the page you were working in.
+    if i ~= self.settingsIndex then self.lastTab, ns.db.ui.tab = i, i end
     self.tabIndex = i
-    ns.db.ui.tab = i
     self.ScrollTo(0)
     self:Redraw()
   end
 
-  -- The where-you-are button: sell the Vendor group at a vendor, bank what Bank run
+  -- The where-you-are button: sell the Vendor group at a vendor, bank what Put in bank
   -- would light up at the bank, hidden anywhere else.
   function f:UpdateHere()
     local b = self.here
     b.run = nil
     if ns.bankOpen and ns.BankRunItems then
-      local items = ns.BankRunItems()
-      if #items > 0 then
-        b:SetLabel("Bank " .. #items .. (#items == 1 and " item" or " items"))
-        b.tip = "Puts in the bank what Bank run would light up: library books, crafting materials, and items for quests you haven't started."
+      local n = ns.PutCount()
+      if n > 0 then
+        b:SetLabel("Put " .. n .. " in bank")
+        b.tip = "Puts in the bank what can wait there: library books, crafting materials, and items for quests you haven't started."
         b.run = ns.BankRunDeposit
       end
     elseif ns.merchantOpen and ns.AllVerdicts then
@@ -487,8 +496,8 @@ local function build()
     local me = ns.Me()
     if not me then return end
     self:UpdateHere()
-    -- The status line, measured against the room left: it drops "after cleanup",
-    -- then the bank, rather than ever being cut off.
+    -- The status line, measured against the room left: it drops "after cleanup", then your
+    -- name, rather than ever being cut off. When the bags and bank were read is in its tooltip.
     local free, total = ns.BagSpace()
     local frees = ns.SlotsCleanupFrees and ns.SlotsCleanupFrees() or 0
     local slots = free .. " of " .. total .. " bag slots free"
@@ -497,17 +506,11 @@ local function build()
     local cc = me.class and (RAID_CLASS_COLORS and RAID_CLASS_COLORS[me.class])
     if cc then name = string.format("|cff%02x%02x%02x%s|r", cc.r * 255, cc.g * 255, cc.b * 255, name) end
     local after = frees > 0 and (", " .. (free + frees) .. " after cleanup") or ""
-    local bank = " · bank " .. (ns.bankOpen and "open now" or ago(me.bankTime))
-    local room = self:GetWidth() - PAD - 14 - S.Measure(ns.title, 14) - 10 - 10
+    local room = self:GetWidth() - PAD - CAT - 8 - S.Measure(TITLE, TITLE_SIZE) - 10 - 10
       - (self.here:IsShown() and (self.here:GetWidth() + 6) or 0)
-      - self.close:GetWidth() - PAD - self.cog:GetWidth() - 6
+      - self.close:GetWidth() - PAD + 4 - self.cog:GetWidth() - 6
     local text
-    for _, t in ipairs({
-      name .. " · " .. slots .. after .. bank,
-      name .. " · " .. slots .. bank,
-      name .. " · " .. slots,
-      slots,
-    }) do
+    for _, t in ipairs({ name .. "   " .. slots .. after, name .. "   " .. slots, slots }) do
       text = t
       if S.Measure(t, 12) <= room then break end
     end
@@ -536,12 +539,14 @@ local function build()
     self.ScrollTo(self.scroll:GetVerticalScroll()) -- keeps the place, within the new length
   end
 
-  f:SetScript("OnShow", function(self) self:Redraw() end)
+  f:SetScript("OnShow", function(self) self:Redraw() ns.Launcher.Paint() end)
   f:SetScript("OnHide", function()
+    ns.Launcher.Paint()
     if ns.EndBrowsing then ns.EndBrowsing() end
     if ns.CollapsePlaces then ns.CollapsePlaces() end
   end)
   f.tabIndex = math.min(ns.db.ui.tab or 1, #ns.tabs)
+  if f.tabIndex == f.settingsIndex then f.tabIndex = 1 end
   ns.window = f
   return f
 end
@@ -549,6 +554,7 @@ end
 function ns.Toggle()
   local f = ns.window or build()
   if f:IsShown() then f:Hide() else f:Show() end
+  ns.Launcher.Paint() -- a new window starts out shown, so its OnShow never runs
 end
 
 function ns.OpenTab(i)
@@ -556,6 +562,7 @@ function ns.OpenTab(i)
   f.tabIndex = i
   f:Show()
   f:Redraw()
+  ns.Launcher.Paint()
 end
 
 -- Key bindings (Bindings.xml): the names the Key Bindings menu shows, and what they run.
@@ -600,7 +607,7 @@ function ns.KeepDialog(itemID, name)
     dialog:SetFrameStrata("DIALOG")
     dialog:SetPoint("CENTER", 0, 80)
     dialog:EnableMouse(true)
-    S.Box(dialog, C.bg, C.gold)
+    S.OnAccent(function() S.Box(dialog, C.bg, C.accent) end)
     table.insert(UISpecialFrames, "PurrgeKeepDialog")
     dialog.title = S.Text(dialog, 14)
     dialog.title:SetPoint("TOPLEFT", 14, -14)
@@ -613,7 +620,7 @@ function ns.KeepDialog(itemID, name)
     box:SetPoint("TOPLEFT", dialog.hint, "BOTTOMLEFT", 0, -6)
     box:SetPoint("RIGHT", -14, 0)
     box:SetHeight(28)
-    S.Box(box, C.panel, C.line)
+    S.Box(box, C.menu, C.border)
     local edit = CreateFrame("EditBox", nil, box)
     edit:SetPoint("TOPLEFT", 8, -2)
     edit:SetPoint("BOTTOMRIGHT", -8, 2)
@@ -635,11 +642,9 @@ function ns.KeepDialog(itemID, name)
       dialog.newEdit:SetText("")
       dialog.newEdit:SetFocus()
     end, 12)
-    dialog.newTag.dashed = true
-    dialog.newTag:Paint()
     local nb = CreateFrame("Frame", nil, dialog)
     nb:SetSize(130, 25)
-    S.Box(nb, C.panel, C.gold)
+    S.OnAccent(function() S.Box(nb, C.menu, C.accent) end)
     local ne = CreateFrame("EditBox", nil, nb)
     ne:SetPoint("TOPLEFT", 8, -2)
     ne:SetPoint("BOTTOMRIGHT", -8, 2)
@@ -693,13 +698,11 @@ function ns.KeepDialog(itemID, name)
             self.sel[btn.tag] = not self.sel[btn.tag] or nil
             self:Layout()
           end, 12)
-          b.outlineOn = true
           self.tagButtons[i] = b
         end
-        local c = ns.TAG_COLOR[t] or ns.TAG_MINE
         b.tag = t
         b:SetLabel(t)
-        b:SetOn(self.sel[t] == true, { c[1], c[2], c[3], 1 })
+        b:SetOn(self.sel[t] == true)
         flow[#flow + 1] = b
       end
       for i = #self.choices + 1, #self.tagButtons do self.tagButtons[i]:Hide() end

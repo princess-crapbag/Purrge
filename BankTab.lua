@@ -17,7 +17,8 @@ local KINDS = {
 local KIND_ORDER = {}
 for i, k in ipairs(KINDS) do KIND_ORDER[k[1]] = i end
 
-local ROW_H, MARK_ROW_H, ICON = 22, 29, 16 -- taller when rows have a choice button
+local ROW_H, MARK_ROW_H, ICON = 26, 32, 20 -- taller when rows have a choice button
+local EDGE = 8 -- the room at each end of a row
 local whose -- the character shown; nil is the one you're playing
 local menu, catcher
 
@@ -48,7 +49,7 @@ local function openMenu(anchor)
     menu:SetFrameStrata("DIALOG")
     menu:SetFrameLevel(catcher:GetFrameLevel() + 10)
     menu:EnableMouse(true)
-    S.Box(menu, { 0.06, 0.07, 0.08, 0.98 }, C.line)
+    S.Box(menu, C.menu, C.border)
     menu:SetScript("OnHide", function() catcher:Hide() end)
     tinsert(UISpecialFrames, "PurrgeBankPicker")
     menu.rows = {}
@@ -89,7 +90,7 @@ local function openMenu(anchor)
     local picked = name == (whose or me)
     r.value = name
     r.name:SetText(name)
-    r.name:SetTextColor(unpack(picked and C.gold or C.text))
+    r.name:SetTextColor(unpack(picked and C.accent or C.text))
     r.note:SetText(t and fmtTime(t) or "not saved yet")
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 1, -y)
@@ -107,11 +108,36 @@ end
 
 -- The choice button, as in Clean up: what happens to the item; click to choose.
 local function markButton(parent)
-  return ns.ChoiceButton(parent)
+  local b = ns.ChoiceButton(parent)
+  b.bare = true
+  b:HookScript("OnLeave", function() parent.Leave(parent) end)
+  return b
 end
 
 local function paintMark(m, itemID, itemName, v)
   ns.PaintChoice(m, itemID, itemName, v or ns.Verdict(itemID))
+end
+
+-- A row's tooltip, its light in the bank, and its hover; they last while the mouse is
+-- anywhere on it, its button included.
+local function hoverable(r)
+  function r.Leave(self)
+    if self:IsMouseOver() then return end
+    ns.HoverRow(self, false)
+    ns.HideInBags()
+    if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+  end
+  r:SetScript("OnEnter", function(self)
+    ns.HoverRow(self, true)
+    ns.ShowInBags(self.itemID)
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    GameTooltip:SetItemByID(self.itemID)
+    GameTooltip:Show()
+  end)
+  r:SetScript("OnLeave", function(self)
+    GameTooltip:Hide()
+    self:Leave()
+  end)
 end
 
 local function row(page, i)
@@ -119,14 +145,9 @@ local function row(page, i)
   local r = page.bankRows[i]
   if r then return r end
   r = CreateFrame("Button", nil, page)
-  r.hl = S.Rounded(r, "BACKGROUND")
-  r.hl:SetPoint("TOPLEFT", -6, 0)
-  r.hl:SetPoint("BOTTOMRIGHT", 6, 0)
-  r.hl:SetVertexColor(unpack(C.hover))
-  r.hl:Hide()
   r.icon = r:CreateTexture(nil, "ARTWORK")
   r.icon:SetSize(ICON, ICON)
-  r.icon:SetPoint("LEFT")
+  r.icon:SetPoint("LEFT", EDGE, 0)
   r.name = S.Text(r, 13)
   r.name:SetWordWrap(false)
   r.count = S.Text(r, 12, C.dim)
@@ -134,20 +155,9 @@ local function row(page, i)
   r.verdict = S.Text(r, 12)
   r.verdict:SetWordWrap(false)
   r.verdict:SetJustifyH("RIGHT")
-  r:SetScript("OnEnter", function(self)
-    self.hl:Show()
-    ns.ShowInBags(self.itemID)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetItemByID(self.itemID)
-    GameTooltip:Show()
-  end)
-  r:SetScript("OnLeave", function(self)
-    self.hl:Hide()
-    ns.HideInBags()
-    GameTooltip:Hide()
-  end)
+  hoverable(r)
   r.mark = markButton(r)
-  r.mark:SetPoint("RIGHT")
+  r.mark:SetPoint("RIGHT", -6, 0)
   page.bankRows[i] = r
   return r
 end
@@ -157,13 +167,8 @@ local function kindHead(page, i)
   local h = page.bankHeads[i]
   if not h then
     h = CreateFrame("Frame", nil, page)
-    h.text = S.Text(h, 13, C.grey)
-    h.text:SetPoint("BOTTOMLEFT", 0, 4)
-    h.line = h:CreateTexture(nil, "ARTWORK")
-    h.line:SetColorTexture(unpack(C.line))
-    h.line:SetHeight(1)
-    h.line:SetPoint("BOTTOMLEFT")
-    h.line:SetPoint("BOTTOMRIGHT")
+    h.text = S.Section(h)
+    h.text:SetPoint("BOTTOMLEFT", 0, 6)
     page.bankHeads[i] = h
   end
   return h
@@ -175,9 +180,7 @@ end
 ---------------------------------------------------------------------------
 
 local GICON, PAD, HEAD_H = 28, 10, 30
-local CARD_FILL = { 0.102, 0.122, 0.141, 1 }
-local HEAD_FILL = { 0.114, 0.137, 0.161, 1 }
-local LV_FILL = { 0.137, 0.169, 0.196, 1 }
+local CARD_FILL, HEAD_FILL, LV_FILL = C.stripe2, C.menu, C.line
 local function gearHead(page)
   local h = page.gearHead
   if h then return h end
@@ -205,15 +208,6 @@ local function gearRow(card, i)
   local r = card.rows[i]
   if r then return r end
   r = CreateFrame("Button", nil, card)
-  r.hl = r:CreateTexture(nil, "BACKGROUND")
-  r.hl:SetAllPoints()
-  r.hl:SetColorTexture(unpack(C.hover))
-  r.hl:Hide()
-  r.sep = r:CreateTexture(nil, "ARTWORK")
-  r.sep:SetColorTexture(unpack(C.line))
-  r.sep:SetHeight(1)
-  r.sep:SetPoint("TOPLEFT")
-  r.sep:SetPoint("TOPRIGHT")
   r.edge = r:CreateTexture(nil, "ARTWORK")
   r.edge:SetSize(GICON, GICON)
   r.icon = r:CreateTexture(nil, "ARTWORK", nil, 1)
@@ -227,18 +221,7 @@ local function gearRow(card, i)
   r.arrow:SetSize(10, 10)
   r.arrow:SetVertexColor(unpack(C.dim))
   r.mark = markButton(r)
-  r:SetScript("OnEnter", function(self)
-    self.hl:Show()
-    ns.ShowInBags(self.itemID)
-    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    GameTooltip:SetItemByID(self.itemID)
-    GameTooltip:Show()
-  end)
-  r:SetScript("OnLeave", function(self)
-    self.hl:Hide()
-    ns.HideInBags()
-    GameTooltip:Hide()
-  end)
+  hoverable(r)
   card.rows[i] = r
   return r
 end
@@ -281,7 +264,7 @@ local function sellAction(list)
       for _, sl in ipairs((h and h.bank and h.bank.slots) or {}) do slots[#slots + 1] = sl end
     end
     if #slots == 0 then return nil end
-    return "Take out " .. #slots, "Moves these from your bank to your bags, so you can sell them at a vendor.",
+    return "Move " .. #slots .. " to bags", "Moves these from your bank to your bags, so you can sell them at a vendor.",
       function() ns.MoveSlots(slots) end
   end
   if ns.merchantOpen then
@@ -413,7 +396,6 @@ local function drawGear(page, width, list, y)
       local c = gearCard(page, nCards)
       c.edge:SetColorTexture(g.color[1], g.color[2], g.color[3], 1)
       c.title:SetText(g.label)
-      c.title:SetTextColor(g.color[1], g.color[2], g.color[3], 1)
       local note = "· " .. #items
       if g.key == "sell" then
         local copper = 0
@@ -442,8 +424,8 @@ local function drawGear(page, width, list, y)
         r.edge:SetColorTexture(q[1], q[2], q[3], 1)
         if it.icon then r.icon:SetTexture(it.icon) r.icon:Show() else r.icon:Hide() end
         r.name:SetWidth(textW)
-        r.name:SetText(ns.Hi(it.name) .. (it.count > 1 and ("|cff9d978a  ×" .. it.count .. "|r") or ""))
-        r.name:SetTextColor(q[1], q[2], q[3], 1)
+        r.name:SetText(ns.Hi(it.name) .. (it.count > 1 and S.Paint("  ×" .. it.count, C.grey) or ""))
+        r.name:SetTextColor(unpack(S.QualityText(it.quality)))
         local line = v and ns.GearLine(v) or nil
         r.sub:SetWidth(textW)
         r.sub:SetText(line or "")
@@ -476,10 +458,10 @@ local function drawGear(page, width, list, y)
           r.lv2.text:SetText(tostring(gi.worn.level))
           -- The higher number is the bright one; green when the bank piece wins.
           local better = gi.level > gi.worn.level
-          r.lv1.text:SetTextColor(unpack(better and { 0.42, 0.82, 0.48, 1 } or C.dim))
+          r.lv1.text:SetTextColor(unpack(better and C.green or C.dim))
           r.lv2.text:SetTextColor(unpack(gi.worn.level >= gi.level and C.text or C.dim))
         end
-        r.sep:SetShown(true)
+        S.Stripe(r, i)
         r:ClearAllPoints()
         r:SetPoint("TOPLEFT", 1, -cy)
         r:SetSize(width - 2, rowH)
@@ -509,20 +491,11 @@ function tab.Draw(page, width)
   if not page.bankTitle then
     page.bankTitle = S.Text(page, 14)
     page.bankSub = S.Text(page, 12, C.dim)
-    page.bankPick = S.Button(page, "", function(self) openMenu(self) end, 12)
-    page.bankPick.chev = page.bankPick:CreateTexture(nil, "OVERLAY")
-    page.bankPick.chev:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
-    page.bankPick.chev:SetSize(10, 10)
-    page.bankPick.chev:SetRotation(-math.pi / 2)
-    page.bankPick.chev:SetVertexColor(unpack(C.dim))
-    page.bankPick.chev:SetPoint("RIGHT", -8, 0)
+    page.bankPick = S.Dropdown(page, function(self) openMenu(self) end)
     page.bankPick.tip = "See another character's bank. Each one is saved when that character opens a bank."
   end
   local pick = page.bankPick
-  pick:SetLabel(name)
-  pick:SetWidth(10 + S.Measure(name, 12) + 6 + 10 + 8)
-  pick.label:ClearAllPoints()
-  pick.label:SetPoint("LEFT", 10, 0)
+  pick:SetValue(name)
   pick:ClearAllPoints()
   pick:SetPoint("TOPRIGHT", page, "TOPRIGHT", 0, 0)
   pick:SetShown(#charsWithBank() > 1 or (whose ~= nil))
@@ -589,7 +562,7 @@ function tab.Draw(page, width)
   end
 
   local rowH = mine and MARK_ROW_H or ROW_H
-  local markW = mine and (ns.ChoiceButtonWidth() + 12) or 0
+  local markW = mine and (6 + ns.ChoiceButtonWidth() + 12) or EDGE
   local n, heads = 0, 0
   for _, k in ipairs(order) do
     local list = groups[k]
@@ -598,16 +571,17 @@ function tab.Draw(page, width)
     local h = kindHead(page, heads)
     local label = "Other"
     for _, def in ipairs(KINDS) do if def[1] == k then label = def[2] end end
-    h.text:SetText(label .. " · " .. #list)
+    h.text:SetText((label .. " · " .. #list):upper())
     h:ClearAllPoints()
     h:SetPoint("TOPLEFT", 0, -y)
     h:SetSize(width, 22)
     h:Show()
     y = y + 26
-    for _, it in ipairs(list) do
+    for at, it in ipairs(list) do
       n = n + 1
       local r = row(page, n)
       r.itemID = it.id
+      S.Stripe(r, at)
       r:ClearAllPoints()
       r:SetPoint("TOPLEFT", 0, -y)
       r:SetSize(width, rowH)
@@ -626,14 +600,14 @@ function tab.Draw(page, width)
       r.count:SetWidth(countW)
       r.count:SetText(it.count > 1 and ("×" .. it.count) or "")
       r.name:ClearAllPoints()
-      r.name:SetPoint("LEFT", ICON + 8, 0)
-      r.name:SetWidth(width - markW - ICON - 8 - 12 - countW - (verdictW > 0 and verdictW + 16 or 0))
+      r.name:SetPoint("LEFT", EDGE + ICON + 8, 0)
+      r.name:SetWidth(width - markW - EDGE - ICON - 8 - 12 - countW - (verdictW > 0 and verdictW + 16 or 0))
       r.name:SetText(ns.Hi(it.name))
-      r.name:SetTextColor(unpack(S.QualityColor(it.quality)))
+      r.name:SetTextColor(unpack(S.QualityText(it.quality)))
       r:Show()
       y = y + rowH
     end
-    y = y + 8
+    y = y + 6
   end
   for i = n + 1, #(page.bankRows or {}) do page.bankRows[i]:Hide() end
   for i = heads + 1, #(page.bankHeads or {}) do page.bankHeads[i]:Hide() end

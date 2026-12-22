@@ -5,15 +5,15 @@ local Q = ns.Quests
 
 -- Verdict keys, their labels and colors, in the order the window lists them.
 ns.VERDICTS = {
-  { key = "DELETE",   label = "Delete",       color = { 1.00, 0.42, 0.37 } },
-  { key = "VENDOR",   label = "Vendor",       color = { 0.73, 0.71, 0.66 } },
-  { key = "AUCTION",  label = "Auction house", color = { 0.42, 0.82, 0.48 } },
-  { key = "ALT",      label = "Send to alt",  color = { 0.71, 0.55, 1.00 } },
-  { key = "OPTIONAL", label = "Optional",     color = { 0.44, 0.71, 1.00 } },
+  { key = "DELETE",   label = "Delete",       color = { 1.00, 0.36, 0.32 } },
+  { key = "VENDOR",   label = "Vendor",       color = { 0.86, 0.79, 0.67 } },
+  { key = "AUCTION",  label = "Auction house", color = { 0.30, 0.80, 0.42 } },
+  { key = "ALT",      label = "Send to alt",  color = { 0.50, 0.82, 0.78 } },
+  { key = "OPTIONAL", label = "Optional",     color = { 0.56, 0.72, 0.92 } },
   { key = "CHECK",    label = "Check",        color = { 1.00, 0.62, 0.18 } },
-  { key = "CALL",     label = "Your call",    color = { 0.91, 0.83, 0.42 } },
-  { key = "KEPT",     label = "Kept by you",  color = { 0.925, 0.902, 0.847 } },
-  { key = "KEEP",     label = "Keep",         color = { 0.925, 0.902, 0.847 } },
+  { key = "CALL",     label = "Your call",    color = { 1.00, 0.62, 0.18 } },
+  { key = "KEPT",     label = "Kept by you",  color = { 0.56, 0.72, 0.92 } },
+  { key = "KEEP",     label = "Keep",         color = { 0.56, 0.72, 0.92 } },
 }
 ns.VERDICT = {}
 for i, v in ipairs(ns.VERDICTS) do v.order = i ns.VERDICT[v.key] = v end
@@ -88,7 +88,7 @@ local function questVerdict(itemID, classID, count)
   if r1 and r1.q.book then
     local fin = Q.Finisher(r1.q)
     if Q.Status(r1.q) == "done" then
-      return "DELETE", "A library book you've already handed in. A second copy counts for nothing.", rels
+      return "DELETE", "A library book you've already turned in. A second copy counts for nothing.", rels
     end
     local where = fin and fin.name and (" to " .. fin.name .. (fin.area and (" in " .. Q.ZoneName(fin.area)) or "")) or " to your faction's librarian"
     return "KEEP", "A library book. Hand it in" .. where .. ": every book counts toward the Friend of the Library rewards.", rels, "book"
@@ -109,7 +109,7 @@ local function questVerdict(itemID, classID, count)
     local st = Q.Status(r.q)
     if st == "log" then
       if r.how == "starts" then
-        -- Some starters are handed in with the quest, so while it's in the log, keep it.
+        -- Some starters are turned in with the quest, so while it's in the log, keep it.
         return "KEEP", "It started " .. r.q.name .. ", which is in your quest log. Keep it until you turn that in.", rels, "log"
       end
       return "KEEP", "Needed for " .. r.q.name .. ", which is in your quest log.", rels, "log"
@@ -572,7 +572,7 @@ function ns.Verdict(itemID, holding)
     if t05 then
       qWhy = qWhy .. " " .. t05.name .. " is step " .. t05.n .. " of " .. ns.TIER05_STEPS .. " of your Tier 0.5 chain."
     elseif rep then
-      qWhy = qWhy .. " " .. rep .. " is repeatable, so you can hand it in again."
+      qWhy = qWhy .. " " .. rep .. " is repeatable, so you can turn it in again."
     end
   end
   -- Your own tag says which quest it's for; Purrge's guesses don't count then.

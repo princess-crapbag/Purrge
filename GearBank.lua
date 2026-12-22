@@ -21,7 +21,7 @@ local function veilFor(btn)
   f:SetAllPoints(btn)
   f.dark = f:CreateTexture(nil, "OVERLAY")
   f.dark:SetAllPoints()
-  f.dark:SetColorTexture(0.04, 0.05, 0.06, 0.8)
+  f.dark:SetColorTexture(unpack(ns.VEIL))
   veils[btn] = f
   return f
 end
@@ -57,7 +57,7 @@ local function paintButton()
   local n = gearCount()
   button:SetLabel("Gear only · " .. n)
   button:SetOn(on)
-  button.tip = on and "Showing only gear. Hover a piece to see how it compares with what you wear.\n|cfff0c14bClick:|r show everything again."
+  button.tip = on and "Showing only gear. Hover a piece to see how it compares with what you wear.\n" .. S.Paint("Click:", S.colors.accent) .. " show everything again."
     or "Fade everything in your bank but gear, so you can see what to keep and what to sell. Purrge's Bank tab lists them with what you wear in each slot."
 end
 
@@ -67,32 +67,28 @@ local function setOn(value)
   repaint()
 end
 
--- Sits beside Take out, above the bank's top right corner. Only with EllesmereUI's bank,
--- which is where the fading is drawn.
-function ns.PlaceGearOnly(host, beside)
-  local bags = _G.EUI_Bags
-  if not (bags and bags.RegisterItemOverlayIcon and host and host == _G.EUI_BankFrame) then
-    if button then button:Hide() end
-    return
-  end
-  if not button then
-    button = S.Button(UIParent, "Gear only", function() setOn(not on) end, 12)
-    button:SetFrameStrata("HIGH")
-  end
-  button:ClearAllPoints()
-  if beside and beside:IsShown() then
-    button:SetPoint("BOTTOMRIGHT", beside, "BOTTOMLEFT", -4, 0)
-  else
-    button:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
-  end
+function ns.GearOnlyOff() if on then setOn(false) end end
+
+-- Beside Take out, in the strip above the bank.
+function ns.AttachGearOnly(strip)
+  button = strip:Add(function(_, mouse)
+    if mouse == "RightButton" and not on then return end
+    if not on then ns.TakeOutOff() end
+    setOn(not on)
+  end)
   paintButton()
-  button:Show()
+end
+
+-- Only with EllesmereUI's bank, which is where the fading is drawn.
+function ns.PlaceGearOnly(host)
+  local bags = _G.EUI_Bags
+  button:SetShown(bags and bags.RegisterItemOverlayIcon and host == _G.EUI_BankFrame and true or false)
+  paintButton()
 end
 
 -- Leaving the bank turns it off.
 function ns.EndGearOnly()
-  if on then setOn(false) end
-  if button then button:Hide() end
+  ns.GearOnlyOff()
 end
 
 function ns.RegisterGearOnly()

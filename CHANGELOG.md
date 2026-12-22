@@ -1,3 +1,17 @@
+# Purrge, next version (not released yet)
+
+- **A new look**: darker, calmer pages with striped rows, text tabs and real switches. Purrge follows your EllesmereUI accent color, live, when you have it, and has its own warm accent when you don't. Gold now only means a quest.
+- **Clean up**: "Set all" gives everything in a group the same choice at once, reasons say how gear compares with what you wear, and what you kept is separate from what Purrge keeps.
+- **One button per item**: choose what happens to an item in one place. Purrge remembers what you did with it, and offers a rule when you keep choosing the same thing for one kind of item.
+- **Heading out**: the places you picked and what to pack each fold into one line, so the route is what you see. Every step is listed with its quests: drag to reorder, skip, track a quest, or set a waypoint. Quests that need the same items share a line.
+- **Turn-ins** is now part of Heading out.
+- **Skip for good** for the war effort and quests like it, plus tags for repeatable quests and the Tier 0.5 chain.
+- **Bank tab**: see your bank from anywhere, as it was the last time you opened it, with your gear checked against what you wear.
+- **Bags and bank**: the buttons are now one strip on the window's corner: Put in bank and Purrge on your bags, Gear only and Take out on the bank. A click only turns the light on or off; a separate button moves the items.
+- **Mailbox button**: with your alt in the To box, one click adds everything marked for them. You still press Send.
+- **Bag marks**: clearer shapes (a coin for vendor, a price tag for the auction house, a half circle for a quest in progress), and quieter Keep marks.
+- **Settings** in three parts: Bag marks, General and Your choices.
+
 # Purrge 0.3.0
 
 - **Routes with flights and boats**: the world map route now says how to get there. "1. Fly from Everlook, Winterspring to Talonbranch Glade, Felwood. Next: Run to NPC Kernda." It flies between stops that are far apart, takes the boat or zeppelin between continents, and puts each stop on the person who takes the quest. Purrge learns which flight paths you know whenever you open a flight map.

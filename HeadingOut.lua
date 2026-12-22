@@ -56,7 +56,7 @@ end
 -- Where a quest link points: a tag of your own says so itself.
 local function placesOf(rel) return rel.places or Q.PlacesNow(rel.q) end
 
--- What's left before a quest can be handed in. Not said for a tag: you're bringing the
+-- What's left before a quest can be turned in. Not said for a tag: you're bringing the
 -- item to do the quest, so of course it isn't finished.
 local function waitingOn(rel) return not rel.tagged and Q.Waiting(rel.q.id) or nil end
 
@@ -134,7 +134,7 @@ end
 local function toggleStay(itemID)
   local stay = ns.Staying()
   stay[itemID] = not stay[itemID] or nil
-  ns.Refresh() -- Bank run's count
+  ns.Refresh() -- the Put in bank count
   ns.window:Redraw()
 end
 
@@ -173,7 +173,7 @@ function ns.HeadingOutRoute()
   local skips = ns.RouteSkips("headout")
   local allKeys = {}
   -- One stop per person you hand things to ("Kernda, Felwood"), for every quest in your
-  -- log; a quest you haven't started, or whose hand-in Purrge can't place, gets its zone.
+  -- log; a quest you haven't started, or whose turn-in Purrge can't place, gets its zone.
   local byArea, byKey = {}, {}
   for _, e in ipairs(ns.PendingQuestItems()) do
     for _, rel in ipairs(e.quests) do
@@ -243,7 +243,10 @@ local chips, rows, sections = {}, {}, {}
 -- to SHORT in all; More opens the rest until the window closes.
 local SHORT = 6
 local showAll, more = false, nil
-function ns.CollapsePlaces() showAll = false end
+-- Once you've picked where you're going, the places fold into one line. They stay open
+-- while you pick, until Done or until you leave the tab.
+local picking = false
+function ns.CollapsePlaces() showAll, picking = false, false end
 
 local function chip(page, i)
   local b = chips[i]
@@ -252,7 +255,7 @@ local function chip(page, i)
       local set = chosen()
       set[self.area] = (not set[self.area]) or nil
       ns.window:Redraw()
-      ns.Refresh() -- Bank run follows the trip for items you tagged for a quest
+      ns.Refresh() -- Put in bank follows the trip for items you tagged for a quest
     end, 12)
     chips[i] = b
   end
@@ -263,11 +266,10 @@ local function section(page, i)
   local s = sections[i]
   if s then return s end
   s = CreateFrame("Frame", nil, page)
-  s.title = S.Text(s, 14)
+  s.title = S.Text(s, 13)
   s.title:SetWordWrap(false)
-  s.title:SetPoint("TOPLEFT", 12, -10)
   s.action = S.Button(s, "", function(self) if self.run then self.run() end end, 12)
-  s.action:SetPoint("TOPRIGHT", -10, -6)
+  s.action:SetPoint("TOPRIGHT")
   s.title:SetPoint("RIGHT", s.action, "LEFT", -10, 0)
   s.empty = S.Text(s, 12, C.dim)
   sections[i] = s
@@ -289,23 +291,19 @@ local function placeText(q)
 end
 
 local rowCount
+local EDGE = 8 -- the room at each end of a row
 -- stayRow: a row nothing on this trip needs, with Keep in bags instead of Skip for now.
-local function addRow(parent, y, width, e, stayRow)
+local function addRow(parent, y, width, e, stayRow, at)
   rowCount = rowCount + 1
   local r = rows[rowCount]
   if not r then
     r = CreateFrame("Frame")
-    r.line = r:CreateTexture(nil, "ARTWORK")
-    r.line:SetColorTexture(unpack(C.line))
-    r.line:SetPoint("TOPLEFT")
-    r.line:SetPoint("TOPRIGHT")
-    r.line:SetHeight(1)
-    r.tag = S.Text(r, 12, C.teal)
+    r.tag = S.Text(r, 12, C.dim)
     r.tag:SetWordWrap(false)
-    r.tag:SetPoint("TOPRIGHT", 0, -8)
+    r.tag:SetPoint("TOPRIGHT", -EDGE, -8)
     r.name = S.Text(r, 13)
     r.name:SetWordWrap(false)
-    r.name:SetPoint("TOPLEFT", 0, -8)
+    r.name:SetPoint("TOPLEFT", EDGE, -8)
     r.name:SetPoint("RIGHT", r.tag, "LEFT", -10, 0)
     r.qlines = {}
     -- Hovering the item's row lights it in your bags; the quest lines and buttons on it
@@ -321,15 +319,17 @@ local function addRow(parent, y, width, e, stayRow)
   end
   r:SetParent(parent)
   r:ClearAllPoints()
-  r:SetPoint("TOPLEFT", 12, -y)
+  r:SetPoint("TOPLEFT", 0, -y)
   r:SetWidth(width)
+  width = width - 2 * EDGE
+  S.Stripe(r, at)
   r.itemID = e.id
   ns.PaintItemRow(r)
-  r.name:SetText(ns.Hi(e.v.item.name) .. (e.v.count > 1 and ("  ×" .. e.v.count) or ""))
-  r.name:SetTextColor(unpack(S.QualityColor(e.v.item.quality)))
+  r.name:SetText(ns.Hi(e.v.item.name) .. (e.v.count > 1 and S.Paint("  ×" .. e.v.count, C.grey) or ""))
+  r.name:SetTextColor(unpack(S.QualityText(e.v.item.quality)))
   if e.holding.bags then
     r.tag:SetText(e.holding.bank and "bags + bank" or "in bags")
-    r.tag:SetTextColor(unpack(C.teal))
+    r.tag:SetTextColor(unpack(C.dim))
   else
     r.tag:SetText("in bank")
     r.tag:SetTextColor(unpack(C.orange))
@@ -344,9 +344,7 @@ local function addRow(parent, y, width, e, stayRow)
     or math.max(S.Measure("Skip for now", 12), S.Measure("Skip…", 12)) + 20
   if stayRow and not r.stay then
     r.stay = S.Button(r, "", function(self) toggleStay(self.itemID) end, 12)
-    r.stay.outlineOn = true
-    r.stay.textColor = C.text
-    r.stayLine = S.Text(r, 12, C.teal)
+    r.stayLine = S.Text(r, 12, C.dim)
     r.stayLine:SetText("Staying in your bags this trip")
   end
   if r.stay then
@@ -357,11 +355,11 @@ local function addRow(parent, y, width, e, stayRow)
     r.stay.itemID = e.id
     r.stay:SetLabel(staying and "Keeping" or "Keep in bags")
     r.stay:SetWidth(skipW)
-    r.stay:SetOn(staying, C.teal)
+    r.stay:SetOn(staying)
     r.stay.tip = staying and "Staying in your bags this trip. Click to let it go in the bank."
-      or "Leaves this out when you bank the rest, and out of Bank run, until you clear the route."
+      or "Leaves this out when you bank the rest, and out of Put in bank, until you clear the route."
     r.stay:ClearAllPoints()
-    r.stay:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -24)
+    r.stay:SetPoint("TOPRIGHT", r, "TOPRIGHT", -EDGE, -22)
   end
   local qy, seen, n = 28, {}, 0
   for _, rel in ipairs(e.quests) do
@@ -372,12 +370,12 @@ local function addRow(parent, y, width, e, stayRow)
       local line = r.qlines[n]
       if not line then line = S.QuestLine(r) r.qlines[n] = line end
       line:ClearAllPoints()
-      line:SetPoint("TOPLEFT", 0, -qy)
+      line:SetPoint("TOPLEFT", EDGE, -qy)
       local skip = r.skips[n]
       if not skip then
         skip = S.Button(r, "Skip for now", function(self)
           if not self.forGood then ns.SkipQuest(self.questName, self.rels) return end
-          -- The war effort and other repeatable hand-ins can be skipped for good too.
+          -- The war effort and other repeatable turn-ins can be skipped for good too.
           local q, rels, name = self.q, self.rels, self.questName
           local options = {
             { label = "Skip for now", note = "this trip", run = function() ns.SkipQuest(name, rels) end },
@@ -389,6 +387,7 @@ local function addRow(parent, y, width, e, stayRow)
           end
           ns.OpenMenu(self, "skip:" .. q.id, options)
         end, 12)
+        skip.bare = true
         r.skips[n] = skip
       end
       skip.questName, skip.rels, skip.q = rel.q.name, e.quests, rel.q
@@ -397,20 +396,21 @@ local function addRow(parent, y, width, e, stayRow)
       skip.tip = skip.forGood and "Skip it for this trip, or for good: Purrge then stops keeping items for it."
         or "Not doing this quest this trip. Its items can go in the bank."
       skip:SetWidth(skipW)
+      skip:Paint()
       skip:ClearAllPoints()
-      skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", 0, -(qy - 4))
+      skip:SetPoint("TOPRIGHT", r, "TOPRIGHT", -EDGE, -(qy - 6))
       skip:SetShown(not stayRow)
       local tags = ns.QuestTags(rel.q, true)
       local lh = line:Set(rel.q.id, rel.q.name, (tags and (tags .. " · ") or "") .. (rel.tagged and "you tagged it for this · " or "") .. (inLog and "in your log" or "not started") .. " · " .. placeText(rel.q), inLog, width - skipW - 10)
       qy = qy + math.max(lh, 18) + 8
-      -- What's left before you can hand it in, so you know before you set out.
+      -- What's left before you can turn it in, so you know before you set out.
       r.waits = r.waits or {}
       local wait = r.waits[n]
       local waiting = inLog and waitingOn(rel)
       if waiting then
         if not wait then wait = S.Text(r, 12, C.orange) r.waits[n] = wait end
         wait:ClearAllPoints()
-        wait:SetPoint("TOPLEFT", 0, -(qy - 6))
+        wait:SetPoint("TOPLEFT", EDGE, -(qy - 6))
         wait:SetWidth(width - skipW - 10)
         wait:SetText("Not ready: " .. waiting)
         wait:Show()
@@ -426,7 +426,7 @@ local function addRow(parent, y, width, e, stayRow)
     local line = r.qlines[1]
     if not line then line = S.QuestLine(r) r.qlines[1] = line end
     line:ClearAllPoints()
-    line:SetPoint("TOPLEFT", 0, -qy)
+    line:SetPoint("TOPLEFT", EDGE, -qy)
     local names = {}
     for _, rel in ipairs(e.skipped) do names[rel.q.name] = true end
     local list = {}
@@ -436,7 +436,7 @@ local function addRow(parent, y, width, e, stayRow)
   end
   if staying then
     r.stayLine:ClearAllPoints()
-    r.stayLine:SetPoint("TOPLEFT", 0, -(qy - 4))
+    r.stayLine:SetPoint("TOPLEFT", EDGE, -(qy - 4))
     r.stayLine:SetWidth(width - skipW - 10)
     qy = qy + r.stayLine:GetStringHeight() + 4
   end
@@ -458,7 +458,6 @@ local function slotsOf(list, where)
 end
 
 -- Skipped for now: one line per skipped quest, with the items you hold for it.
-local skippedBox
 local function drawSkipped(page, y, width, items)
   local byName, order = {}, {}
   for _, e in ipairs(items) do
@@ -471,67 +470,22 @@ local function drawSkipped(page, y, width, items)
   for name in pairs(ns.Skips()) do
     if not byName[name] then byName[name] = {} order[#order + 1] = name end
   end
-  if not skippedBox then
-    skippedBox = CreateFrame("Frame", nil, page)
-    skippedBox.title = S.Text(skippedBox, 14, C.grey)
-    skippedBox.title:SetWordWrap(false)
-    skippedBox.title:SetPoint("TOPLEFT", 12, -10)
-    skippedBox.all = S.Button(skippedBox, "Bring all back", function() ns.UnskipQuest(nil) end, 12)
-    skippedBox.all:SetPoint("TOPRIGHT", -10, -6)
-    skippedBox.title:SetPoint("RIGHT", skippedBox.all, "LEFT", -10, 0)
-    skippedBox.rows = {}
-  end
-  local box = skippedBox
-  for _, r in ipairs(box.rows) do r:Hide() end
-  if #order == 0 then box:Hide() return y end
   table.sort(order)
-  box:SetParent(page)
-  box:ClearAllPoints()
-  box:SetPoint("TOPLEFT", 0, -y)
-  box:SetWidth(width)
-  S.Box(box, C.panel, C.line)
-  box.title:SetText("Skipped for now · " .. #order)
-  local backW = S.Measure("Bring back", 12) + 20
-  local inner = 38
-  for i, name in ipairs(order) do
-    local r = box.rows[i]
-    if not r then
-      r = CreateFrame("Frame", nil, box)
-      r.line = r:CreateTexture(nil, "ARTWORK")
-      r.line:SetColorTexture(unpack(C.line))
-      r.line:SetPoint("TOPLEFT")
-      r.line:SetPoint("TOPRIGHT")
-      r.line:SetHeight(1)
-      r.back = S.Button(r, "Bring back", function(self) ns.UnskipQuest(self.questName) end, 12)
-      r.back:SetPoint("TOPRIGHT", 0, -6)
-      r.text = S.Text(r, 12, C.dim)
-      r.text:SetPoint("TOPLEFT", 0, -8)
-      box.rows[i] = r
-    end
-    r.back.questName = name
-    r.back:SetWidth(backW)
-    local items = {}
-    for item in pairs(byName[name]) do items[#items + 1] = item end
-    table.sort(items)
-    r.text:SetWidth(width - 24 - backW - 10)
-    r.text:SetText(ns.Hi(name) .. (#items > 0 and ("|n|cff9d978a" .. table.concat(items, ", ") .. "|r") or ""))
-    local h = math.max(r.text:GetStringHeight(), 18) + 14
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 12, -inner)
-    r:SetSize(width - 24, h)
-    r:Show()
-    inner = inner + h
+  local list = {}
+  for _, name in ipairs(order) do
+    local held = {}
+    for item in pairs(byName[name]) do held[#held + 1] = item end
+    table.sort(held)
+    list[#list + 1] = { text = name, items = table.concat(held, ", "), back = function() ns.UnskipQuest(name) end }
   end
-  box:SetHeight(inner + 6)
-  box:Show()
-  return y + inner + 6 + 8
+  return ns.DrawSkipList(page, y, width, "Skipped for now", list, function() ns.UnskipQuest(nil) end)
 end
 
--- An item row's edge: gold while its item is under your mouse in your bags or bank.
+-- An item row's edge: lit while its item is under your mouse in your bags or bank.
 local CLEAR = { 0, 0, 0, 0 }
 function ns.PaintItemRow(r)
   local lit = ns.LitItem and ns.LitItem()
-  if lit and r.itemID == lit then S.Box(r, C.hover, C.gold) else S.Box(r, CLEAR, CLEAR) end
+  if lit and r.itemID == lit then S.Box(r, C.hover, C.accent) else S.Box(r, CLEAR, CLEAR) end
 end
 
 function ns.RepaintItemRows()
@@ -551,7 +505,7 @@ function tab.Draw(page, width)
       if e.active then active[area] = true end
     end
   end
-  -- Quests in your log you can't hand in yet, by where they're handed in.
+  -- Quests in your log you can't turn in yet, by where they're turned in.
   -- notReady[area] = { [quest name] = true }; waits = { [quest name] = { why, rels } }
   local notReady, waits = {}, {}
   for _, e in ipairs(items) do
@@ -587,20 +541,47 @@ function tab.Draw(page, width)
     return Q.ZoneName(a) < Q.ZoneName(b)
   end)
 
-  local top = ns.RouteSwitch(page, "headout")
-  local intro = page.intro or S.Text(page, 12, C.dim)
-  page.intro = intro
-  intro:ClearAllPoints()
-  intro:SetPoint("TOPLEFT", 0, -top)
-  intro:SetWidth(width)
+  local y = ns.RouteSwitch(page, "headout", width)
+  if not next(set) then picking = true end
+
+  local go = page.going
+  if not go then
+    go = { text = S.Text(page, 12, C.dim) }
+    go.button = S.Button(page, "", function()
+      picking, showAll = not picking, false
+      ns.window:Redraw()
+    end, 12)
+    page.going = go
+  end
+  local intro = go.text
+  -- What the fold must not hide: how many quests aren't ready, and what's on the way.
   if not Q.ready then
     intro:SetText("Reading QuestieDB… this takes a few seconds after you log in.")
   elseif #places == 0 then
     intro:SetText("None of your quest items are waiting on a quest right now.")
+  elseif picking then
+    intro:SetText("Where are you heading? Pick as many places as you like. \"Not started\" means you haven't picked up any of the quests there.")
   else
-    intro:SetText("Where are you heading? Pick as many places as you like. A dashed outline means only quests you haven't started point there.")
+    local picked = {}
+    for _, area in ipairs(places) do if set[area] then picked[#picked + 1] = Q.ZoneName(area) end end
+    for area in pairs(set) do if not count[area] then picked[#picked + 1] = Q.ZoneName(area) end end
+    local nearN = 0
+    for area in pairs(near) do if count[area] then nearN = nearN + 1 end end
+    local names = table.concat(picked, ", ", 1, math.min(#picked, 3)) .. (#picked > 3 and (" +" .. (#picked - 3)) or "")
+    intro:SetText("Going to " .. (#picked == 1 and "" or (#picked .. " places: ")) .. S.Paint(names, C.text)
+      .. (nearN > 0 and S.Paint(" · " .. nearN .. " more on the way", C.teal) or ""))
   end
-  local y = top + intro:GetStringHeight() + 10
+  local canFold = next(set) ~= nil and #places > 0
+  go.button:SetShown(canFold)
+  go.button:SetLabel(picking and "Done" or "Change places")
+  intro:ClearAllPoints()
+  intro:SetWidth(width - (canFold and (go.button:GetWidth() + 12) or 0))
+  local introH = intro:GetStringHeight()
+  local lineH = canFold and math.max(25, introH) or introH
+  intro:SetPoint("TOPLEFT", 0, -(y + (lineH - introH) / 2))
+  go.button:ClearAllPoints()
+  go.button:SetPoint("TOPRIGHT", 0, -y)
+  y = y + lineH + (picking and 8 or 6)
 
   -- Which places show: picked and on the way always, then the busiest (places is
   -- already busiest first), up to SHORT; the rest wait behind More.
@@ -616,23 +597,23 @@ function tab.Draw(page, width)
 
   local buttons, n = {}, 0
   for _, area in ipairs(places) do
-    if showAll or visible[area] then
+    if picking and (showAll or visible[area]) then
       n = n + 1
       local b = chip(page, n)
       b.area = area
-      b.dashed = not active[area]
       local nr = 0
       for _ in pairs(notReady[area] or {}) do nr = nr + 1 end
-      -- Orange on a plain chip, dark brown on a picked (gold) one, so it reads on both.
-      local nrText = nr > 0 and ("  |cff" .. (set[area] and "7a3d00" or "ff9e2e") .. "· " .. nr .. " not ready|r") or ""
-      b:SetLabel(Q.ZoneName(area) .. "  " .. count[area] .. (near[area] and "  · on the way" or "") .. nrText)
-      b.textColor = near[area] and C.teal or nil
+      -- Said in words: near ones, ones you'd only pick quests up for, and quests not ready.
+      local extra = (near[area] and S.Paint("  on the way", C.teal) or "")
+        .. (not active[area] and S.Paint("  not started", C.dim) or "")
+        .. (nr > 0 and S.Paint("  " .. nr .. " not ready", C.orange) or "")
+      b:SetLabel(Q.ZoneName(area) .. " " .. count[area] .. extra)
       b:SetOn(set[area] == true)
       buttons[#buttons + 1] = b
     end
   end
   for i = n + 1, #chips do chips[i]:Hide() end
-  if hidden > 0 then
+  if picking and hidden > 0 then
     if not more then
       more = S.Button(page, "", function()
         showAll = not showAll
@@ -640,26 +621,16 @@ function tab.Draw(page, width)
       end, 12)
     end
     more:SetLabel(showAll and "Fewer" or ("More · " .. hidden))
-    more.textColor = C.dim
+    more.bare = true
     more.tip = showAll and "Back to the places you picked, the ones on the way, and the busiest." or "Shows every place your quest items point to."
     more:SetOn(false)
     buttons[#buttons + 1] = more
   elseif more then
     more:Hide()
   end
-  y = y + S.Flow(buttons, page, width, 0, y, 4) + 14
-  if next(set) then
-    y = y + ns.RouteMapButton(page, "headout", 0, y) + 14
-    y = ns.DrawRouteSteps(page, y, width, "headout")
-  else
-    if page.routeMapButton then
-      page.routeMapButton:Hide()
-      if page.clearRouteButton then page.clearRouteButton:Hide() end
-    end
-    ns.HideRouteSteps("headout")
-  end
+  if #buttons > 0 then y = y + S.Flow(buttons, page, width, 0, y, 4) + 12 end
 
-  -- Say before you set out which quests on this route can't be handed in yet.
+  -- Say before you set out which quests on this route can't be turned in yet.
   local held = {}
   for area in pairs(set) do
     for name in pairs(notReady[area] or {}) do held[name] = true end
@@ -672,7 +643,7 @@ function tab.Draw(page, width)
     if not box then
       box = CreateFrame("Frame", nil, page)
       box.title = S.Text(box, 13, C.orange)
-      box.title:SetPoint("TOPLEFT", 10, -8)
+      box.title:SetPoint("TOPLEFT", 12, -8)
       box.text = S.Text(box, 12, C.dim)
       box.skip = S.Button(box, "", function(self)
         for _, name in ipairs(self.names) do ns.SkipQuest(name, waits[name] and waits[name].rels or {}) end
@@ -696,10 +667,10 @@ function tab.Draw(page, width)
       local names = #list == 1 and list[1] or (table.concat(list, ", ", 1, #list - 1) .. " and " .. list[#list])
       lines[#lines + 1] = names .. ": " .. why:gsub("^%u", string.lower) .. "."
     end
-    local textW = width - 20 - box.skip:GetWidth() - 10
+    local textW = width - 22 - box.skip:GetWidth() - 10
     box.title:SetWidth(textW)
-    box.title:SetText(n == 1 and "1 quest on this route can't be handed in yet"
-      or (n .. " quests on this route can't be handed in yet"))
+    box.title:SetText(n == 1 and "1 quest on this route can't be turned in yet"
+      or (n .. " quests on this route can't be turned in yet"))
     box.text:ClearAllPoints()
     box.text:SetPoint("TOPLEFT", box.title, "BOTTOMLEFT", 0, -3)
     box.text:SetWidth(textW)
@@ -711,7 +682,7 @@ function tab.Draw(page, width)
     box:ClearAllPoints()
     box:SetPoint("TOPLEFT", 0, -y)
     box:SetSize(width, h)
-    S.Box(box, { 0.165, 0.122, 0.071, 1 }, { 0.420, 0.290, 0.118, 1 })
+    S.Box(box, C.panel, C.orange)
     box:Show()
     y = y + h + 10
   elseif box then
@@ -720,7 +691,10 @@ function tab.Draw(page, width)
 
   for _, s in ipairs(sections) do s:Hide() end
   for _, r in ipairs(rows) do r:Hide() end
+  local pack = page.pack
   if not next(set) then
+    ns.HideRouteSteps("headout")
+    if pack then pack:Hide() end
     return drawSkipped(page, y, width, items) + 8
   end
 
@@ -746,25 +720,76 @@ function tab.Draw(page, width)
     end
   end
 
-  local names = {}
-  for area in pairs(set) do names[#names + 1] = Q.ZoneName(area) end
-  table.sort(names)
-
-  local defs = {
-    { list = bring, title = "Bring to " .. table.concat(names, ", "), color = C.gold, empty = "Nothing in your bags is needed there." },
-    { list = grab, title = "Take out of the bank first", color = C.orange, empty = "Nothing in your bank is needed for this trip.",
-      action = "Take these out", where = "bank" },
-    { list = onWay, title = "On the way", color = C.teal, empty = "No other quest items are for places next door." },
-    { list = canBank, title = "Not needed this trip: these could go in the bank", color = C.grey, empty = "Every quest item in your bags is useful on this trip.",
-      action = "Put these in the bank", where = "bags", stayRow = true },
-  }
+  -- Packing, in one line: what to take out of the bank, what can go in, and the items
+  -- themselves when you ask. A search opens them, since they're what it looks through.
   local stay = ns.Staying()
+  local putable = {}
+  for _, e in ipairs(canBank) do if not stay[e.id] then putable[#putable + 1] = e end end
+  if not pack then
+    pack = CreateFrame("Frame", nil, page)
+    pack.text = S.Text(pack, 12, C.dim)
+    pack.show = S.Button(pack, "", function()
+      ns.db.ui.packOpen = not ns.db.ui.packOpen or nil
+      ns.window:Redraw()
+    end, 12)
+    pack.take = S.Button(pack, "", function(self) ns.MoveSlots(slotsOf(self.items, "bank")) end, 12)
+    pack.put = S.Button(pack, "", function(self) ns.MoveSlots(slotsOf(self.items, "bags")) end, 12)
+    page.pack = pack
+  end
+  local open = ns.db.ui.packOpen or searching
+  pack.show:SetLabel(open and "Hide items" or "Show items")
+  pack.show:SetShown(not searching)
+  local parts = {}
+  if #grab > 0 then parts[#parts + 1] = #grab .. " to take out of the bank" end
+  if #putable > 0 then parts[#parts + 1] = #putable .. " can go in the bank" end
+  -- A search looks at only some of your items, so it can't say what the whole trip needs.
+  local none = searching and ("nothing to move matches \"" .. ns.SearchTerm() .. "\"") or "everything you need is in your bags"
+  pack.text:SetText("Pack: " .. S.Paint(#parts > 0 and table.concat(parts, " · ") or none, C.text))
+  -- At the bank, the two moves are right here.
+  local right = pack.show:IsShown() and pack.show:GetWidth() or 0
+  pack.show:ClearAllPoints()
+  pack.show:SetPoint("TOPRIGHT")
+  for _, m in ipairs({ { pack.put, putable, "Put ", " in bank" }, { pack.take, grab, "Move ", " to bags" } }) do
+    local b, list = m[1], m[2]
+    b.items = list
+    b:SetShown(ns.bankOpen and #list > 0 and not open or false)
+    if b:IsShown() then
+      b:SetLabel(m[3] .. #list .. m[4])
+      b:ClearAllPoints()
+      b:SetPoint("TOPRIGHT", -(right > 0 and right + 4 or 0), 0)
+      right = right + (right > 0 and 4 or 0) + b:GetWidth()
+    end
+  end
+  pack.text:SetWidth(width - right - 12)
+  local ph = pack.text:GetStringHeight()
+  local packH = math.max(25, ph)
+  pack.text:ClearAllPoints()
+  pack.text:SetPoint("TOPLEFT", 0, -(packH - ph) / 2)
+  pack:ClearAllPoints()
+  pack:SetPoint("TOPLEFT", 0, -y)
+  pack:SetSize(width, packH)
+  pack:Show()
+  y = y + packH + (open and 10 or 14)
+
+  local defs = open and {
+    { list = grab, title = "Take out of the bank first", empty = "Nothing in your bank is needed for this trip.",
+      action = "Move %d to bags", where = "bank" },
+    { list = bring, title = "Bring with you", empty = "Nothing in your bags is needed there." },
+    { list = onWay, title = "On the way", empty = "No other quest items are for places next door." },
+    { list = canBank, title = "Not needed this trip: these can go in the bank", empty = "Every quest item in your bags is useful on this trip.",
+      action = "Put %d in bank", where = "bags", stayRow = true },
+  } or {}
+  -- While searching, only the groups with a match.
+  if searching then
+    local found = {}
+    for _, d in ipairs(defs) do if #d.list > 0 then found[#found + 1] = d end end
+    defs = found
+  end
   for i, d in ipairs(defs) do
     local s = section(page, i)
     s:ClearAllPoints()
     s:SetPoint("TOPLEFT", 0, -y)
     s:SetWidth(width)
-    S.Box(s, C.panel, C.line)
     -- What the button moves: all of them, less the ones you're keeping in your bags.
     local movers = d.list
     if d.stayRow then
@@ -772,42 +797,41 @@ function tab.Draw(page, width)
       for _, e in ipairs(d.list) do if not stay[e.id] then movers[#movers + 1] = e end end
     end
     s.title:SetText(d.title .. " · " .. #movers)
-    s.title:SetTextColor(unpack(d.color))
     s.action:Hide()
     s.title:ClearAllPoints()
-    s.title:SetPoint("TOPLEFT", 12, -10)
+    s.title:SetPoint("TOPLEFT", 0, -6)
     if d.action and #movers > 0 then
       s.title:SetPoint("RIGHT", s.action, "LEFT", -10, 0)
     else
-      s.title:SetPoint("RIGHT", s, "RIGHT", -12, 0)
+      s.title:SetPoint("RIGHT", s, "RIGHT", 0, 0)
     end
     if d.action and #movers > 0 then
       s.action.plainWhenOff = true
-      s.action:SetLabel(ns.bankOpen and (d.stayRow and ("Put " .. #movers .. " in the bank") or d.action) or "Open your bank to move these")
+      s.action:SetLabel(ns.bankOpen and d.action:format(#movers) or "Open your bank to move these")
       s.action:SetEnabled(ns.bankOpen == true)
       local list, where = movers, d.where
       s.action.run = function() ns.MoveSlots(slotsOf(list, where)) end
       s.action:Show()
     end
-    local inner = 36
+    local inner = 30
     if #d.list == 0 then
       s.empty:Show()
       s.empty:ClearAllPoints()
-      s.empty:SetPoint("TOPLEFT", 12, -inner)
-      s.empty:SetWidth(width - 24)
+      s.empty:SetPoint("TOPLEFT", 0, -inner)
+      s.empty:SetWidth(width)
       s.empty:SetText(searching and ("Nothing here matches \"" .. ns.SearchTerm() .. "\".") or d.empty)
       inner = inner + s.empty:GetStringHeight() + 12
     else
       s.empty:Hide()
-      for _, e in ipairs(d.list) do
-        inner = inner + addRow(s, inner, width - 24, e, d.stayRow)
+      for at, e in ipairs(d.list) do
+        inner = inner + addRow(s, inner, width, e, d.stayRow, at)
       end
-      inner = inner + 6
     end
     s:SetHeight(inner)
     s:Show()
-    y = y + inner + 8
+    y = y + inner + 12
   end
+  y = ns.DrawRouteSteps(page, y, width, "headout")
   y = drawSkipped(page, y, width, items)
   return y + 4
 end

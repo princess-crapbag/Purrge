@@ -259,31 +259,12 @@ end
 local TAB = { headout = "Heading out", turnin = "Turn-ins" }
 
 -- Returns the height it used.
-function ns.RouteSwitch(page, which)
-  local sw = page.routeSwitch
-  if not sw then
-    sw = {}
-    for _, w in ipairs({ "headout", "turnin" }) do
-      sw[w] = S.Button(page, "", function()
-        local i = tabIndex(TAB[w])
-        if i and ns.window then ns.window:SelectTab(i) end
-      end, 12)
-    end
-    page.routeSwitch = sw
-  end
+function ns.RouteSwitch(page, which, width)
   local ready = ns.ReadyQuests and select(1, ns.ReadyQuests()) or {}
-  sw.headout:SetLabel("Your trip")
-  sw.turnin:SetLabel("Turn-ins · " .. #ready .. " ready")
-  sw.headout.tip = "Pick where you're heading: what to bring, what to bank, and the route there."
-  sw.turnin.tip = "Every quest in your log that's ready to hand in, as a route from where you are."
-  for w, b in pairs(sw) do b:SetOn(w == which) end
-  sw.headout:ClearAllPoints()
-  sw.headout:SetPoint("TOPLEFT", 0, 0)
-  sw.turnin:ClearAllPoints()
-  sw.turnin:SetPoint("TOPLEFT", sw.headout, "TOPRIGHT", 4, 0)
-  sw.headout:Show()
-  sw.turnin:Show()
-  return sw.headout:GetHeight() + 12
+  return S.SubTabs(page, { { "headout", "Your trip" }, { "turnin", "Turn-ins · " .. #ready .. " ready" } }, which, width, function(w)
+    local i = tabIndex(TAB[w])
+    if i and ns.window then ns.window:SelectTab(i) end
+  end)
 end
 
 ---------------------------------------------------------------------------
@@ -298,7 +279,8 @@ local CLEAR = { 0, 0, 0, 0 }
 local function paintRow(r)
   if r.dragging then return end
   local lit = litItem and r.stop and r.stop.itemIDs and r.stop.itemIDs[litItem]
-  if lit then S.Box(r, C.hover, C.gold)
+  for _, t in ipairs(r.grip) do t:SetShown(r.draggable and r.hovered or false) end
+  if lit then S.Box(r, C.hover, C.accent)
   elseif r.hovered then S.Box(r, C.hover, C.hover)
   else S.Box(r, CLEAR, CLEAR) end
 end
@@ -352,7 +334,7 @@ local function dragUpdate(row)
   if not drag.moving then
     if math.abs(cursorY() - drag.startY) < 4 * row:GetEffectiveScale() then return end
     drag.moving = true
-    S.Box(row, C.hover, C.gold)
+    S.Box(row, C.hover, C.accent)
     row.dragging = true
     GameTooltip:Hide()
   end
@@ -394,6 +376,7 @@ end
 ---------------------------------------------------------------------------
 
 local GRIP = 2 -- dot size of the drag grip
+local MEDIA = "Interface\\AddOns\\Purrge\\Media\\"
 
 local function skipStep(list, stop)
   local items
@@ -413,25 +396,22 @@ local function rowLeave(row)
 end
 
 -- One quest under a stop: a ! mark (gold when it's in your log), its name (click to open
--- it in your quest log), what it hands in, and Track.
+-- it in your quest log), what it turns in, and Track.
 local function questLine(row, i)
   local l = row.quests[i]
   if l then return l end
   l = {}
-  l.mark = CreateFrame("Frame", nil, row)
-  l.mark:SetSize(14, 14)
-  l.bang = S.Text(l.mark, 11)
-  l.bang:SetPoint("CENTER", 0, 0)
-  l.bang:SetText("!")
+  l.mark = row:CreateTexture(nil, "OVERLAY")
+  l.mark:SetSize(13, 13)
   l.line = S.QuestLine(row)
   l.track = CreateFrame("Button", nil, row)
   l.track.box = CreateFrame("Frame", nil, l.track)
-  l.track.box:SetSize(12, 12)
+  l.track.box:SetSize(14, 14)
   l.track.box:SetPoint("LEFT", 0, 0)
   l.track.tick = l.track.box:CreateTexture(nil, "OVERLAY")
-  l.track.tick:SetPoint("TOPLEFT", 3, -3)
-  l.track.tick:SetPoint("BOTTOMRIGHT", -3, 3)
-  l.track.tick:SetColorTexture(0.106, 0.078, 0.031, 1)
+  l.track.tick:SetPoint("CENTER")
+  l.track.tick:SetSize(10, 10)
+  l.track.tick:SetTexture(MEDIA .. "Check")
   l.track.text = S.Text(l.track, 12, C.dim)
   l.track.text:SetWordWrap(false)
   l.track.text:SetPoint("LEFT", l.track.box, "RIGHT", 5, 0)
@@ -453,13 +433,14 @@ local function questLine(row, i)
 end
 
 local function paintTrack(t, on)
-  S.Box(t.box, on and C.teal or C.panel, on and C.teal or C.dim)
-  t.tick:SetShown(false)
+  S.Box(t.box, on and C.accentFill or C.panel, on and C.accent or C.border)
+  t.tick:SetShown(on and true or false)
+  t.tick:SetVertexColor(unpack(C.accent))
   t.text:SetText(on and "Tracked" or "Track")
-  t.text:SetTextColor(unpack(on and C.teal or C.dim))
+  t.text:SetTextColor(unpack(on and C.text or C.dim))
 end
 
-local function trackWidth() return 12 + 5 + math.max(S.Measure("Tracked", 12), S.Measure("Track", 12)) end
+local function trackWidth() return 14 + 5 + math.max(S.Measure("Tracked", 12), S.Measure("Track", 12)) end
 
 local function joinNames(list) return table.concat(list, ", ") end
 
@@ -473,18 +454,18 @@ local function questDetails(q, which)
     for _, it in ipairs(q.items or {}) do
       if it.bags then hands[#hands + 1] = it.name elseif it.bank then inBank[#inBank + 1] = it.name end
     end
-    if #hands > 0 then parts[#parts + 1] = "hand in " .. joinNames(hands) end
-    if #inBank > 0 then parts[#parts + 1] = "|cffff9f2etake " .. joinNames(inBank) .. " out of the bank first|r" end
-    if #parts == (tags and 1 or 0) then parts[#parts + 1] = "ready to hand in" end
+    if #hands > 0 then parts[#parts + 1] = "turn in " .. joinNames(hands) end
+    if #inBank > 0 then parts[#parts + 1] = S.Paint("take " .. joinNames(inBank) .. " out of the bank first", C.orange) end
+    if #parts == (tags and 1 or 0) then parts[#parts + 1] = "ready to turn in" end
   else
     local items = q.items or {}
     if q.inLog then
-      if #items > 0 then parts[#parts + 1] = "hand in " .. joinNames(items) end
+      if #items > 0 then parts[#parts + 1] = "turn in " .. joinNames(items) end
     else
       parts[#parts + 1] = "not started"
       if #items > 0 then parts[#parts + 1] = "bring " .. joinNames(items) end
     end
-    if q.waiting then parts[#parts + 1] = "|cffff9f2enot ready: " .. q.waiting:gsub("^%u", string.lower) .. "|r" end
+    if q.waiting then parts[#parts + 1] = S.Paint("not ready: " .. q.waiting:gsub("^%u", string.lower), C.orange) end
   end
   return table.concat(parts, " · ")
 end
@@ -494,11 +475,11 @@ local function stepRow(list, i)
   if r then return r end
   r = CreateFrame("Frame", nil, list.box)
   r.list = list
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetColorTexture(unpack(C.line))
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(1)
+  -- The step you're on has the accent's edge at its left.
+  r.edge = r:CreateTexture(nil, "ARTWORK")
+  r.edge:SetPoint("TOPLEFT")
+  r.edge:SetPoint("BOTTOMLEFT")
+  r.edge:SetWidth(2)
   r.chip = CreateFrame("Frame", nil, r)
   r.num = S.Text(r.chip, 12)
   r.num:SetPoint("CENTER", 0, 0)
@@ -508,7 +489,7 @@ local function stepRow(list, i)
     local t = r:CreateTexture(nil, "ARTWORK")
     t:SetColorTexture(unpack(C.dim))
     t:SetSize(GRIP, GRIP)
-    t:SetPoint("TOPLEFT", 2 + ((k - 1) % 2) * 4, -(9 + math.floor((k - 1) / 2) * 4))
+    t:SetPoint("TOPLEFT", 4 + ((k - 1) % 2) * 4, -(11 + math.floor((k - 1) / 2) * 4))
     r.grip[k] = t
   end
   r.title = S.Text(r, 13)
@@ -519,7 +500,8 @@ local function stepRow(list, i)
     if did == "set" then ns.Print("Waypoint set: " .. ns.StepTitle(self.stop) .. ".") end
     if ns.window then ns.window:Redraw() end
   end, 12)
-  r.wp.outlineOn = true
+  r.wp.onText = C.accent
+  r.skip.bare = true
   r:EnableMouse(true)
   r:SetScript("OnEnter", function(self)
     if drag then return end
@@ -558,29 +540,19 @@ end
 
 local function legLabel(list, i)
   local t = list.legs[i]
-  if not t then t = S.Text(list.box, 12, C.dim) t:SetWordWrap(false) list.legs[i] = t end
+  if not t then t = S.Section(list.box) list.legs[i] = t end
   return t
 end
 
-local INTRO = {
-  headout = "Numbers match the pins on your world map. Drag a stop to change the order. Skip takes a step off the route and the map; a skipped stop's items can go in the bank.",
-  turnin = "Numbers match the pins on your world map. Drag a stop to change the order. Skip takes a step off the route and the map.",
-}
+local HINT = "Drag a stop to reorder. Numbers match your map pins."
 
 local function getList(page, which)
   local l = lists[which]
   if l then return l end
   l = { which = which, rows = {}, legs = {}, skipRows = {} }
   l.box = CreateFrame("Frame", nil, page)
-  l.title = S.Text(l.box, 14, C.gold)
+  l.title = S.Text(l.box, 14)
   l.title:SetWordWrap(false)
-  l.title:SetPoint("TOPLEFT", 12, -10)
-  l.fold = S.Button(l.box, "Hide steps", function()
-    ns.db.ui.stepsFolded = not ns.db.ui.stepsFolded or nil
-    ns.window:Redraw()
-  end, 12)
-  l.fold:SetPoint("TOPRIGHT", -10, -6)
-  l.title:SetPoint("RIGHT", l.fold, "LEFT", -10, 0)
   l.intro = S.Text(l.box, 12, C.dim)
   l.trackAll = S.Button(l.box, "", function(self)
     local on = not self.allOn
@@ -606,7 +578,7 @@ local function getList(page, which)
   end, 12)
   l.reset.tip = "Puts the stops back in the order Purrge picks: from where you are, zone to zone."
   l.insert = l.box:CreateTexture(nil, "OVERLAY")
-  l.insert:SetColorTexture(unpack(C.gold))
+  S.OnAccent(function() l.insert:SetColorTexture(unpack(C.accent)) end)
   l.insert:SetHeight(2)
   l.insert:Hide()
   l.empty = S.Text(l.box, 12, C.dim)
@@ -632,6 +604,58 @@ local function searchHit(stop)
   return false
 end
 
+-- The quests under a stop, in the order they're drawn: the ones in your log, then the rest.
+-- Three or more you haven't started that need the same items share one line ("Imperial
+-- Plate, 7 quests"), which opens on a click: { q = quest } or { group = {...}, key, name }.
+local openGroups = {}
+
+-- The words every name starts with: "Imperial Plate" for Imperial Plate Belt, Boots, Helm.
+local function sharedWords(quests)
+  local words
+  for _, q in ipairs(quests) do
+    local w = {}
+    for word in q.name:gmatch("%S+") do w[#w + 1] = word end
+    if not words then words = w
+    else
+      local n = 0
+      while n < math.min(#words, #w) and words[n + 1] == w[n + 1] do n = n + 1 end
+      for k = #words, n + 1, -1 do words[k] = nil end
+    end
+  end
+  return #words > 0 and table.concat(words, " ") or nil
+end
+
+local function questRows(stop)
+  local out, byItems, order = {}, {}, {}
+  for _, q in ipairs(stop.quests or {}) do
+    if q.inLog ~= false then
+      out[#out + 1] = { q = q }
+    else
+      local need = joinNames(q.items or {})
+      if not byItems[need] then byItems[need] = {} order[#order + 1] = need end
+      table.insert(byItems[need], q)
+    end
+  end
+  for _, need in ipairs(order) do
+    if #byItems[need] < 3 then for _, q in ipairs(byItems[need]) do out[#out + 1] = { q = q } end end
+  end
+  for _, need in ipairs(order) do
+    local g = byItems[need]
+    if #g >= 3 then
+      local key, shared = stop.key .. "|" .. need, sharedWords(g)
+      -- A search that finds one of them by its own name shows them all.
+      local open = openGroups[key]
+      if ns.SearchTerm and ns.SearchTerm() then
+        for _, q in ipairs(g) do if ns.SearchMatch(q.name) then open = true end end
+      end
+      out[#out + 1] = { group = g, key = key, open = open, name = (shared and (shared .. ", ") or "") .. #g .. " quests",
+        details = "not started" .. (need ~= "" and (" · bring " .. need) or "") }
+      if open then for _, q in ipairs(g) do out[#out + 1] = { q = q, inside = true } end end
+    end
+  end
+  return out
+end
+
 -- Draws the step list at y; returns the y below it. r is ns.RouteSteps(which).
 local function drawList(page, y, width, which, r)
   local l = getList(page, which)
@@ -640,52 +664,56 @@ local function drawList(page, y, width, which, r)
   box:ClearAllPoints()
   box:SetPoint("TOPLEFT", 0, -y)
   box:SetWidth(width)
-  S.Box(box, C.panel, C.line)
   for _, row in ipairs(l.rows) do row:Hide() end
   for _, t in ipairs(l.legs) do t:Hide() end
   for _, b in ipairs({ l.trackAll, l.setAll, l.removeAll, l.reset }) do b:Hide() end
+  if box.clearRouteButton then box.clearRouteButton:Hide() end
   l.empty:Hide()
+  l.intro:Hide()
 
-  local folded = ns.db.ui.stepsFolded
   local term = ns.SearchTerm and ns.SearchTerm()
-  local shown = {}
+  local shown, first = {}, nil
+  local nShown, stops, rides = 0, 0, 0
   for _, leg in ipairs(r.legs) do
     for _, stop in ipairs(leg.stops) do
-      if stop.kind ~= "land" and (not term or (not stop.kind and searchHit(stop))) then shown[stop] = true end
+      if stop.kind ~= "land" then
+        first = first or stop
+        if stop.kind then rides = rides + 1 else stops = stops + 1 end
+        if not term or (not stop.kind and searchHit(stop)) then shown[stop] = true nShown = nShown + 1 end
+      end
     end
   end
-  local nShown = 0
-  for _ in pairs(shown) do nShown = nShown + 1 end
   local noun = which == "turnin" and "Turn-in route" or "Your route"
-  if term and not folded then
+  if term then
     l.title:SetText(noun .. " · " .. nShown .. " of " .. r.steps .. " steps match")
   else
-    l.title:SetText(noun .. " · " .. r.steps .. (r.steps == 1 and " step" or " steps"))
+    l.title:SetText(noun .. " · " .. stops .. (stops == 1 and " stop" or " stops")
+      .. (rides > 0 and (", " .. rides .. (rides == 1 and " ride" or " rides")) or ""))
   end
-  l.fold:SetLabel(folded and "Show steps" or "Hide steps")
-  if folded or r.steps == 0 then
-    local h = 36
-    if r.steps == 0 then
-      l.empty:Show()
-      l.empty:ClearAllPoints()
-      l.empty:SetPoint("TOPLEFT", 12, -36)
-      l.empty:SetWidth(width - 24)
-      l.empty:SetText(next(ns.RouteSkips(which)) and "Every stop is skipped. Bring one back below." or "No stops on this route.")
-      h = 36 + l.empty:GetStringHeight() + 10
-    end
-    box:SetHeight(h)
+  l.title:ClearAllPoints()
+  l.title:SetPoint("TOPLEFT", 0, -3)
+  local map = ns.RouteMapSwitch(box, which)
+  map:SetShown(r.steps > 0)
+  map:ClearAllPoints()
+  map:SetPoint("TOPRIGHT", 0, 0)
+  l.title:SetPoint("RIGHT", map, "LEFT", -10, 0)
+  local inner = 28
+
+  local clear = ns.ClearRouteButton(box, which)
+  if r.steps == 0 then
+    l.empty:Show()
+    l.empty:ClearAllPoints()
+    l.empty:SetPoint("TOPLEFT", 0, -inner)
+    l.empty:SetWidth(width)
+    l.empty:SetText(next(ns.RouteSkips(which)) and "Every stop is skipped. Bring one back below." or "No stops on this route.")
+    inner = inner + l.empty:GetStringHeight() + 8
+    if clear then inner = inner + S.Flow({ clear }, box, width, 0, inner, 4) + 8 end
+    box:SetHeight(inner)
     box:Show()
-    return y + h + 8
+    return y + inner + 4
   end
 
-  l.intro:Show()
-  l.intro:ClearAllPoints()
-  l.intro:SetPoint("TOPLEFT", 12, -36)
-  l.intro:SetWidth(width - 24)
-  l.intro:SetText(INTRO[which])
-  local inner = 36 + l.intro:GetStringHeight() + 8
-
-  -- The buttons for the whole route, flowing onto more lines as the window narrows.
+  -- The buttons for the whole route: beside the hint when they fit, else under it.
   local inLog, seenQ = {}, {}
   for _, leg in ipairs(r.legs) do
     for _, stop in ipairs(leg.stops) do
@@ -711,18 +739,33 @@ local function drawList(page, y, width, which, r)
     buttons[#buttons + 1] = l.removeAll
   end
   if #ns.RouteOrder(which) > 0 then buttons[#buttons + 1] = l.reset end
-  if #buttons > 0 then
-    inner = inner + S.Flow(buttons, box, width - 12, 12, inner, 4) + 10
+  if clear then buttons[#buttons + 1] = clear end
+  local buttonsW = -4
+  for _, b in ipairs(buttons) do buttonsW = buttonsW + b:GetWidth() + 4 end
+  local hintW = S.Measure(HINT, 12)
+  l.intro:Show()
+  l.intro:ClearAllPoints()
+  l.intro:SetWidth(width)
+  l.intro:SetText(HINT)
+  if hintW + 16 + buttonsW <= width then
+    l.intro:SetPoint("TOPLEFT", 0, -(inner + 6))
+    S.Flow(buttons, box, width, width - math.max(buttonsW, 0), inner, 4)
+    inner = inner + 25 + 10
+  else
+    l.intro:SetPoint("TOPLEFT", 0, -inner)
+    inner = inner + l.intro:GetStringHeight() + 6
+    if #buttons > 0 then inner = inner + S.Flow(buttons, box, width, 0, inner, 4) + 10 end
   end
 
-  local chipW = math.max(S.Measure(tostring(r.steps), 12) + 12, 24)
+  local chipW = math.max(S.Measure(tostring(r.steps), 12) + 12, 22)
   local skipW = S.Measure("Skip", 12) + 20
   local wpW = math.max(S.Measure("Waypoint", 12), S.Measure("Waypoint set", 12)) + 20
   local tomtom = ns.HasTomTom()
-  local rightW = skipW + (tomtom and (wpW + 4) or 0)
-  local textX = 10 + chipW + 10
-  local rowW = width - 24
-  local textW = rowW - textX - rightW - 10
+  local EDGE = 6 -- the room at a row's right
+  local rightW = EDGE + skipW + (tomtom and (wpW + 4) or 0)
+  local chipX = 14
+  local textX = chipX + chipW + 10
+  local textW = width - textX - rightW - 10
   local trackW = trackWidth()
 
   local dragRows = {}
@@ -730,93 +773,113 @@ local function drawList(page, y, width, which, r)
   for _, leg in ipairs(r.legs) do
     for _, stop in ipairs(leg.stops) do if shown[stop] then legs = legs + 1 break end end
   end
+  local function heading(leg)
+    nl = nl + 1
+    local t = legLabel(l, nl)
+    t:ClearAllPoints()
+    t:SetPoint("TOPLEFT", 0, -(inner + (n > 0 and 10 or 0)))
+    t:SetWidth(width)
+    t:SetText(leg.continent:upper())
+    t:Show()
+    inner = inner + (n > 0 and 10 or 0) + 19
+  end
   for _, leg in ipairs(r.legs) do
-    local any = false
-    for _, stop in ipairs(leg.stops) do if shown[stop] then any = true break end end
-    if any and legs > 1 then
-      nl = nl + 1
-      local t = legLabel(l, nl)
-      t:ClearAllPoints()
-      t:SetPoint("TOPLEFT", 12, -(inner + 2))
-      t:SetWidth(width - 24)
-      t:SetText(leg.continent)
-      t:Show()
-      inner = inner + 20
-    end
-    for _, stop in ipairs(leg.stops) do
+    -- A continent's name comes after the boat that takes you there.
+    local crossAt = 0
+    for i, stop in ipairs(leg.stops) do if stop.kind == "cross" then crossAt = i end end
+    local due = legs > 1
+    for i, stop in ipairs(leg.stops) do
       if shown[stop] then
+        if due and i > crossAt then heading(leg) due = false end
         n = n + 1
         local row = stepRow(l, n)
         row:ClearAllPoints()
-        row:SetPoint("TOPLEFT", 12, -inner)
-        row:SetWidth(rowW)
+        row:SetPoint("TOPLEFT", 0, -inner)
+        row:SetWidth(width)
         row.stop = stop
-        paintRow(row)
         local travel = stop.kind ~= nil
         row.draggable = not travel and not term
-        for _, t in ipairs(row.grip) do t:SetShown(row.draggable) end
+        S.Stripe(row, n)
+        paintRow(row)
+        local isNext = stop == first and not term
+        row.edge:SetColorTexture(unpack(C.accent))
+        row.edge:SetShown(isNext)
         row.chip:ClearAllPoints()
-        row.chip:SetPoint("TOPLEFT", 10, -6)
+        row.chip:SetPoint("TOPLEFT", chipX, -7)
         row.chip:SetSize(chipW, 18)
-        local c = travel and C.teal or C.gold
-        S.Box(row.chip, c, c)
-        row.num:SetTextColor(0.106, 0.078, 0.031, 1)
+        -- A ride is an outlined number, a stop a solid one.
+        S.Box(row.chip, travel and C.menu or C.accent, travel and C.teal or C.accent)
+        row.num:SetTextColor(unpack(travel and C.teal or C.onAccent))
         row.num:SetText(tostring(stop.step))
         local title = ns.StepTitle(stop)
         if stop.who and stop.x and not travel then
-          title = title .. "  |cff9d978a" .. math.floor(stop.x + 0.5) .. ", " .. math.floor(stop.y + 0.5) .. "|r"
+          title = title .. S.Paint("   " .. math.floor(stop.x + 0.5) .. ", " .. math.floor(stop.y + 0.5), C.dim)
         end
+        if isNext then title = title .. S.Paint("   Next", C.accent) end
         row.title:ClearAllPoints()
-        row.title:SetPoint("TOPLEFT", textX, -7)
+        row.title:SetPoint("TOPLEFT", textX, -9)
         row.title:SetWidth(textW)
+        row.title:SetTextColor(unpack(travel and C.grey or C.text))
         row.title:SetText(title)
-        local h = 7 + row.title:GetStringHeight()
-        -- One line per quest.
+        local h = 9 + row.title:GetStringHeight()
+        -- One line per quest, under the buttons, so it can use the whole width.
         for _, ql in ipairs(row.quests) do ql.mark:Hide() ql.line:Hide() ql.track:Hide() end
-        for qi, q in ipairs(stop.quests or {}) do
-          local ql = questLine(row, qi)
-          local qy = h + 6
+        for qi, item in ipairs(travel and {} or questRows(stop)) do
+          local q, ql = item.q, questLine(row, qi)
+          local qy = math.max(h + 6, 33)
+          local x = textX + (item.inside and 16 or 0)
           ql.mark:ClearAllPoints()
-          ql.mark:SetPoint("TOPLEFT", textX, -(qy - 1))
-          if q.inLog then
-            S.Box(ql.mark, C.gold, C.gold)
-            ql.bang:SetTextColor(0.106, 0.078, 0.031, 1)
+          ql.mark:SetPoint("TOPLEFT", x, -qy)
+          ql.line.onToggle = nil
+          local lh
+          if item.group then
+            ql.mark:SetTexture(MEDIA .. "Chevron")
+            ql.mark:SetRotation(item.open and 0 or math.pi / 2)
+            ql.mark:SetVertexColor(unpack(C.grey))
+            ql.line.onToggle = function()
+              openGroups[item.key] = not item.open or nil
+              ns.window:Redraw()
+            end
+            lh = ql.line:Set(nil, item.name, item.details, false, width - x - 20 - EDGE)
+            ql.track:Hide()
           else
-            S.Box(ql.mark, C.panel, C.dim)
-            ql.bang:SetTextColor(unpack(C.dim))
+            ql.mark:SetTexture(MEDIA .. "Mark-bang")
+            ql.mark:SetRotation(0)
+            ql.mark:SetVertexColor(unpack(q.inLog and C.quest or C.dim))
+            local canTrack = q.inLog and q.id
+            local lineW = width - x - 20 - EDGE - (canTrack and (trackW + 14) or 0)
+            lh = ql.line:Set(q.id, q.name, questDetails(q, which), q.inLog and q.id and true or false, lineW)
+            if canTrack then
+              ql.track.questID = q.id
+              paintTrack(ql.track, ns.QuestWatched(q.id))
+              ql.track:SetSize(trackW, 14)
+              ql.track:ClearAllPoints()
+              ql.track:SetPoint("TOPRIGHT", -EDGE - 6, -qy)
+              ql.track:Show()
+            else
+              ql.track:Hide()
+            end
           end
           ql.mark:Show()
-          local canTrack = q.inLog and q.id
-          local lineW = textW - 20 - (canTrack and (trackW + 8) or 0)
           ql.line:ClearAllPoints()
-          ql.line:SetPoint("TOPLEFT", textX + 20, -qy)
-          local lh = ql.line:Set(q.id, q.name, questDetails(q, which), q.inLog and q.id and true or false, lineW)
-          if canTrack then
-            ql.track.questID = q.id
-            paintTrack(ql.track, ns.QuestWatched(q.id))
-            ql.track:SetSize(trackW, 14)
-            ql.track:ClearAllPoints()
-            ql.track:SetPoint("TOPLEFT", textX + textW - trackW, -(qy - 1))
-            ql.track:Show()
-          else
-            ql.track:Hide()
-          end
+          ql.line:SetPoint("TOPLEFT", x + 20, -qy)
           h = qy + math.max(lh, 14)
         end
-        h = math.max(h + 8, 32)
+        h = math.max(h + 9, 32)
         row.skip.stop = stop
         row.skip:SetWidth(skipW)
         row.skip.tip = travel and "Ride this stretch instead. The route won't add another flight here."
           or (which == "headout" and "Takes this stop off the route and the map. Its items move to the ones that could go in the bank."
             or "Takes this stop off the route and the map.")
+        row.skip:Paint()
         row.skip:ClearAllPoints()
-        row.skip:SetPoint("TOPRIGHT", 0, -4)
+        row.skip:SetPoint("TOPRIGHT", -EDGE, -4)
         row.wp.stop = stop
         if tomtom then
           local set = ns.StopWaypoint(stop) ~= nil
           row.wp:SetLabel(set and "Waypoint set" or "Waypoint")
           row.wp:SetWidth(wpW)
-          row.wp:SetOn(set, C.teal)
+          row.wp:SetOn(set)
           row.wp.tip = set and "Click to remove this waypoint." or "A TomTom waypoint here. Click again to remove it."
           row.wp:ClearAllPoints()
           row.wp:SetPoint("TOPRIGHT", row.skip, "TOPLEFT", -4, 0)
@@ -838,12 +901,81 @@ local function drawList(page, y, width, which, r)
   if term and n == 0 then
     l.empty:Show()
     l.empty:ClearAllPoints()
-    l.empty:SetPoint("TOPLEFT", 12, -inner)
-    l.empty:SetWidth(width - 24)
+    l.empty:SetPoint("TOPLEFT", 0, -inner)
+    l.empty:SetWidth(width)
     l.empty:SetText("No stop matches \"" .. term .. "\".")
     inner = inner + l.empty:GetStringHeight() + 6
   end
-  inner = inner + 6
+  box:SetHeight(inner)
+  box:Show()
+  return y + inner + 14
+end
+
+---------------------------------------------------------------------------
+-- What you skipped: a title with a count, folded until you open it, and a line for each
+-- with Bring back. Shared by skipped steps and skipped quests.
+-- list: { { text, items, back = function }, ... }. Returns the y below it.
+---------------------------------------------------------------------------
+
+function ns.DrawSkipList(page, y, width, title, list, backAll, forceOpen)
+  page.skipLists = page.skipLists or {}
+  local box = page.skipLists[title]
+  if #list == 0 then
+    if box then box:Hide() end
+    return y
+  end
+  if not box then
+    box = CreateFrame("Frame", nil, page)
+    box.title = S.Text(box, 13, C.grey)
+    box.title:SetWordWrap(false)
+    box.title:SetPoint("TOPLEFT", 0, -6)
+    box.all = S.Button(box, "Bring all back", function(self) self.run() end, 12)
+    box.all:SetPoint("TOPRIGHT")
+    box.fold = S.Button(box, "", function()
+      box.open = not box.open
+      ns.window:Redraw()
+    end, 12)
+    box.fold.bare = true
+    box.fold:SetPoint("RIGHT", box.all, "LEFT", -4, 0)
+    box.title:SetPoint("RIGHT", box.fold, "LEFT", -10, 0)
+    box.rows = {}
+    page.skipLists[title] = box
+  end
+  local open = box.open or forceOpen
+  box.all.run = backAll
+  box.fold:SetLabel(open and "Hide" or "Show")
+  box.fold:Paint()
+  box.fold:SetShown(not forceOpen)
+  box:ClearAllPoints()
+  box:SetPoint("TOPLEFT", 0, -y)
+  box:SetWidth(width)
+  box.title:SetText(title .. " · " .. #list)
+  for _, row in ipairs(box.rows) do row:Hide() end
+  local backW = S.Measure("Bring back", 12) + 20
+  local inner = 31
+  for i, e in ipairs(open and list or {}) do
+    local row = box.rows[i]
+    if not row then
+      row = CreateFrame("Frame", nil, box)
+      row.back = S.Button(row, "Bring back", function(self) self.run() end, 12)
+      row.back:SetPoint("TOPRIGHT", -6, -4)
+      row.text = S.Text(row, 12, C.grey)
+      box.rows[i] = row
+    end
+    S.Stripe(row, i)
+    row.back.run = e.back
+    row.back:SetWidth(backW)
+    row.text:SetWidth(width - 8 - backW - 6 - 10)
+    row.text:SetText(ns.Hi(e.text) .. (e.items and e.items ~= "" and S.Paint("|n" .. e.items, C.dim) or ""))
+    local h = math.max(row.text:GetStringHeight() + 14, 33)
+    row.text:ClearAllPoints()
+    row.text:SetPoint("TOPLEFT", 8, -(h - row.text:GetStringHeight()) / 2)
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -inner)
+    row:SetSize(width, h)
+    row:Show()
+    inner = inner + h
+  end
   box:SetHeight(inner)
   box:Show()
   return y + inner + 8
@@ -851,74 +983,22 @@ end
 
 -- Skipped steps, with Bring back.
 local function drawSkips(page, y, width, which, r)
-  local l = getList(page, which)
   local skips = ns.RouteSkips(which)
   -- A skipped stop that's no longer on the route at all (its place unpicked, its quest
-  -- handed in) is forgotten.
+  -- turned in) is forgotten.
   local live = r.allKeys or {}
   for key, s in pairs(skips) do
     if s.stop and not live[key] then skips[key] = nil end
   end
-  local keys = {}
-  for key in pairs(skips) do keys[#keys + 1] = key end
-  if not l.skipBox then
-    local b = CreateFrame("Frame", nil, page)
-    b.title = S.Text(b, 14, C.grey)
-    b.title:SetWordWrap(false)
-    b.title:SetPoint("TOPLEFT", 12, -10)
-    b.all = S.Button(b, "Bring all back", function()
-      wipe(ns.RouteSkips(which))
-      redraw()
-    end, 12)
-    b.all:SetPoint("TOPRIGHT", -10, -6)
-    b.title:SetPoint("RIGHT", b.all, "LEFT", -10, 0)
-    l.skipBox = b
+  local list = {}
+  for key, s in pairs(skips) do
+    list[#list + 1] = { text = s.label, items = s.items, back = function() ns.RouteSkips(which)[key] = nil redraw() end }
   end
-  local box = l.skipBox
-  for _, row in ipairs(l.skipRows) do row:Hide() end
-  if #keys == 0 then box:Hide() return y end
-  table.sort(keys, function(a, b) return skips[a].label < skips[b].label end)
-  box:SetParent(page)
-  box:ClearAllPoints()
-  box:SetPoint("TOPLEFT", 0, -y)
-  box:SetWidth(width)
-  S.Box(box, C.panel, C.line)
-  box.title:SetText("Skipped steps · " .. #keys)
-  local backW = S.Measure("Bring back", 12) + 20
-  local inner = 38
-  for i, key in ipairs(keys) do
-    local row = l.skipRows[i]
-    if not row then
-      row = CreateFrame("Frame", nil, box)
-      row.line = row:CreateTexture(nil, "ARTWORK")
-      row.line:SetColorTexture(unpack(C.line))
-      row.line:SetPoint("TOPLEFT")
-      row.line:SetPoint("TOPRIGHT")
-      row.line:SetHeight(1)
-      row.back = S.Button(row, "Bring back", function(self)
-        ns.RouteSkips(which)[self.key] = nil
-        redraw()
-      end, 12)
-      row.back:SetPoint("TOPRIGHT", 0, -6)
-      row.text = S.Text(row, 12, C.dim)
-      row.text:SetPoint("TOPLEFT", 0, -8)
-      l.skipRows[i] = row
-    end
-    row.back.key = key
-    row.back:SetWidth(backW)
-    local s = skips[key]
-    row.text:SetWidth(width - 24 - backW - 10)
-    row.text:SetText(ns.Hi(s.label) .. (s.items and ("|n|cff9d978a" .. s.items .. "|r") or ""))
-    local h = math.max(row.text:GetStringHeight(), 18) + 14
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 12, -inner)
-    row:SetSize(width - 24, h)
-    row:Show()
-    inner = inner + h
-  end
-  box:SetHeight(inner + 6)
-  box:Show()
-  return y + inner + 6 + 8
+  table.sort(list, function(a, b) return a.text < b.text end)
+  return ns.DrawSkipList(page, y, width, "Skipped steps", list, function()
+    wipe(ns.RouteSkips(which))
+    redraw()
+  end, r.steps == 0)
 end
 
 -- The step list and the skipped steps for a route, at y. Returns the y below, and the
@@ -934,5 +1014,7 @@ function ns.HideRouteSteps(which)
   local l = lists[which]
   if not l then return end
   l.box:Hide()
-  if l.skipBox then l.skipBox:Hide() end
+  local page = l.box:GetParent()
+  local skips = page and page.skipLists and page.skipLists["Skipped steps"]
+  if skips then skips:Hide() end
 end

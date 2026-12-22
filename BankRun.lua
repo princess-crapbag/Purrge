@@ -1,13 +1,13 @@
--- Bank run, both ways. In your bags: light up what can wait in the bank (library books,
--- crafting materials, items for quests you haven't started); at the bank, one click puts
--- them all in. In the bank: Take out lights up what's worth carrying (items for quests in
--- your log, things to mail to an alt); one click moves them to your bags.
--- Right-click either button to turn it off; Alt-click an item to leave it out of the trip.
+-- Two trips to the bank. Put in bank: above your bags, a toggle lights up what can wait
+-- there (library books, crafting materials, items for quests you haven't started). Take
+-- out: above the bank, a toggle lights up what's worth carrying (items for quests in your
+-- log, things to mail to an alt). At the bank a second button moves what's lit.
+-- Alt-click an item to leave it out of the trip.
 
 local _, ns = ...
 local Q, S = ns.Quests, ns.Style
 
-local GOLD = { 0.941, 0.757, 0.294 }
+local C = S.colors
 
 -- One trip each way: on or off, what lights up, and what you Alt-clicked out of it.
 local trips = {
@@ -88,7 +88,7 @@ local function litCount(t)
 end
 
 ---------------------------------------------------------------------------
--- The slots: a solid gold edge on what goes, a dark veil over the rest, and a thin
+-- The slots: an accent edge on what goes, a dark veil over the rest, and a thin
 -- outline on what you Alt-clicked out of this trip.
 ---------------------------------------------------------------------------
 
@@ -108,7 +108,12 @@ local function onSlotClick(btn, mouse)
   t.skip[s.itemID] = not t.skip[s.itemID] or nil
   ns.PaintBankRunButtons()
   repaintBags()
+  if ns.window and ns.window:IsShown() then ns.window:Redraw() end -- its button counts these too
 end
+
+-- What's not in the trip goes dark, warm like the window.
+local VEIL = { 0.035, 0.028, 0.022, 0.75 }
+ns.VEIL = VEIL
 
 local function veilFor(btn)
   local f = veils[btn]
@@ -119,32 +124,40 @@ local function veilFor(btn)
   f:SetAllPoints(btn)
   f.dark = f:CreateTexture(nil, "OVERLAY")
   f.dark:SetAllPoints()
-  f.dark:SetColorTexture(0, 0, 0, 0.72)
+  f.dark:SetColorTexture(unpack(VEIL))
   f.edges = {}
   for i, spec in ipairs({ { "TOPLEFT", "TOPRIGHT", true }, { "BOTTOMLEFT", "BOTTOMRIGHT", true },
                           { "TOPLEFT", "BOTTOMLEFT", false }, { "TOPRIGHT", "BOTTOMRIGHT", false } }) do
     local t = f:CreateTexture(nil, "OVERLAY", nil, 1)
     t:SetPoint(spec[1])
     t:SetPoint(spec[2])
-    f.edges[i] = { tex = t, across = spec[3] }
+    -- A dark line just inside, so the edge reads on a bright icon.
+    local inner = f:CreateTexture(nil, "OVERLAY", nil, 1)
+    local dx, dy = spec[1]:find("LEFT") and 2 or -2, spec[1]:find("TOP") and -2 or 2
+    inner:SetPoint(spec[1], dx, dy)
+    inner:SetPoint(spec[2], spec[2]:find("LEFT") and 2 or -2, spec[2]:find("TOP") and -2 or 2)
+    if spec[3] then inner:SetHeight(1) else inner:SetWidth(1) end
+    inner:SetColorTexture(0.05, 0.04, 0.03, 1)
+    f.edges[i] = { tex = t, inner = inner, across = spec[3] }
   end
   btn:HookScript("OnClick", onSlotClick)
   veils[btn] = f
   return f
 end
 
--- lit: gold, 2 px. skipped: a dim gold hairline, no veil, so it reads as "left out".
+-- lit: the accent, 2 px. skipped: a dim hairline of it, no veil, so it reads as "left out".
 local function edges(f, how)
   for _, e in ipairs(f.edges) do
     if how then
       local w = how == "lit" and 2 or 1
       if e.across then e.tex:SetHeight(w) else e.tex:SetWidth(w) end
       local a = how == "lit" and 1 or 0.45
-      e.tex:SetColorTexture(GOLD[1] * a, GOLD[2] * a, GOLD[3] * a, 1)
+      e.tex:SetColorTexture(C.accent[1] * a, C.accent[2] * a, C.accent[3] * a, 1)
       e.tex:Show()
     else
       e.tex:Hide()
     end
+    e.inner:SetShown(how == "lit")
   end
 end
 
@@ -178,26 +191,34 @@ function repaintBags()
 end
 
 ---------------------------------------------------------------------------
--- The buttons: Bank run beside Cleanup above your bags, Take out above the bank
+-- The buttons: Put in bank beside Purrge above your bags, Take out above the bank
 ---------------------------------------------------------------------------
 
-local putButton, takeButton
+local putButton, takeButton, putMover, takeMover
+
+-- How many items the Put button would move now, less what you Alt-clicked out.
+function ns.PutCount()
+  local n = 0
+  for _, e in ipairs(ns.BankRunItems()) do if not trips.put.skip[e.id] then n = n + 1 end end
+  return n
+end
+
+local function key(text) return S.Paint(text, C.accent) .. " " end
 
 -- EllesmereUI's Quick Actions also use Alt-click (to cast on an item); say so when it's on.
 local function altHint(what)
   local eui = rawget(_G, "EllesmereUI")
   local p = eui and eui._bagsDB and eui._bagsDB.profile
   if p and p.bagShowQuickIcon then
-    return "|cfff0c14bAlt-click an item:|r " .. what .. " (EllesmereUI's Quick Actions use Alt-click too, so turn those off first)."
+    return key("Alt-click an item:") .. what .. " (EllesmereUI's Quick Actions use Alt-click too, so turn those off first)."
   end
-  return "|cfff0c14bAlt-click an item:|r " .. what .. ", or Alt-click again to put it back."
+  return key("Alt-click an item:") .. what .. ", or Alt-click again to put it back."
 end
 
-local function putLabel()
-  local t, n = trips.put, litCount(trips.put)
-  if not t.active then return t.count > 0 and ("Bank run · " .. t.count) or "Bank run" end
-  if ns.bankOpen and n > 0 then return "Put " .. n .. " in the bank" end
-  return "Bank run · " .. n
+-- "Put in bank · 2", "Take out · 7": the count is what's lit, or what would be.
+local function tripLabel(t, words)
+  if t.count == 0 then return words end
+  return words .. " · " .. (t.active and litCount(t) or t.count)
 end
 
 local function putTip()
@@ -206,17 +227,11 @@ local function putTip()
     return "Nothing in your bags needs to wait in the bank right now: no library books, crafting materials or items for quests you haven't started or aren't heading to."
   end
   local lines = n .. (n == 1 and " item" or " items") .. " in your bags can wait in the bank: library books, crafting materials and items for quests you haven't started or aren't heading to."
-  if not t.active then return lines .. "\n|cfff0c14bClick:|r light them up." end
+  if not t.active then return lines .. "\n" .. key("Click:") .. "light them up." end
   return lines
-    .. (ns.bankOpen and "\n|cfff0c14bClick:|r put them all in." or "\nOpen your bank to put them in.")
-    .. "\n|cfff0c14bRight-click:|r turn Bank run off."
+    .. (ns.bankOpen and "" or "\nOpen your bank to put them in.")
+    .. "\n" .. key("Click:") .. "turn this off."
     .. "\n" .. altHint("leave it out of this trip")
-end
-
-local function takeLabel()
-  local t, n = trips.take, litCount(trips.take)
-  if not t.active then return t.count > 0 and ("Take out · " .. t.count) or "Take out" end
-  return n > 0 and ("Take " .. n .. " out") or "Take out · 0"
 end
 
 local function takeTip()
@@ -233,9 +248,8 @@ local function takeTip()
   local lines = n .. (n == 1 and " item" or " items") .. " in your bank are worth taking with you:"
   if quest > 0 then lines = lines .. "\n· " .. quest .. " for your quests" end
   if alt > 0 then lines = lines .. "\n· " .. alt .. " to mail to an alt" end
-  if not t.active then return lines .. "\n|cfff0c14bClick:|r light them up." end
-  return lines .. "\n|cfff0c14bClick:|r move them all to your bags."
-    .. "\n|cfff0c14bRight-click:|r turn it off."
+  if not t.active then return lines .. "\n" .. key("Click:") .. "light them up." end
+  return lines .. "\n" .. key("Click:") .. "turn this off."
     .. "\n" .. altHint("leave it in the bank")
 end
 
@@ -250,8 +264,18 @@ local function paintOne(b, active, label, tip)
 end
 
 function ns.PaintBankRunButtons()
-  paintOne(putButton, trips.put.active, putLabel(), putTip())
-  paintOne(takeButton, trips.take.active, takeLabel(), takeTip())
+  paintOne(putButton, trips.put.active, tripLabel(trips.put, "Put in bank"), putTip())
+  paintOne(takeButton, trips.take.active, tripLabel(trips.take, "Take out"), takeTip())
+  if putMover then
+    local n = litCount(trips.put)
+    putMover:SetLabel("Put " .. n .. " in bank")
+    putMover:SetShown(trips.put.active and ns.bankOpen and n > 0 or false)
+  end
+  if takeMover then
+    local n = litCount(trips.take)
+    takeMover:SetLabel("Move " .. n .. " to bags")
+    takeMover:SetShown(trips.take.active and ns.bankOpen and n > 0 or false)
+  end
 end
 
 -- Put everything lit into the bank, as far as there's room.
@@ -310,43 +334,27 @@ end
 
 function ns.BankRunActive() return trips.put.active end
 
+-- The light only, for Gear only, which shares the bank with Take out.
+function ns.TakeOutOff()
+  if trips.take.active then setActive(trips.take, false) end
+end
+
 local function putClick(_, mouse)
-  local t = trips.put
-  if mouse == "RightButton" then
-    if t.active then setActive(t, false) end
-  elseif t.active and ns.bankOpen and litCount(t) > 0 then
-    deposit()
-  else
-    setActive(t, not t.active)
-  end
+  if mouse == "RightButton" and not trips.put.active then return end
+  setActive(trips.put, not trips.put.active)
 end
 
 local function takeClick(_, mouse)
-  local t = trips.take
-  if mouse == "RightButton" then
-    if t.active then setActive(t, false) end
-  elseif t.active and litCount(t) > 0 then
-    withdraw()
-  else
-    setActive(t, not t.active)
-  end
+  if mouse == "RightButton" and not trips.take.active then return end
+  if not trips.take.active and ns.GearOnlyOff then ns.GearOnlyOff() end
+  setActive(trips.take, not trips.take.active)
 end
 
--- Called with the launcher: sits just left of the Cleanup button.
-function ns.AttachBankRun(cleanup)
-  if not putButton then
-    putButton = S.Button(UIParent, "Bank run", putClick, 12)
-    putButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    putButton:SetFrameStrata("HIGH")
-  end
-  putButton:ClearAllPoints()
-  putButton:SetPoint("BOTTOMRIGHT", cleanup, "BOTTOMLEFT", -4, 0)
-  putButton:Show()
+-- Adds Put in bank to the strip above your bags; the launcher calls it before its own.
+function ns.AttachBankRun(strip)
+  putButton = strip:Add(putClick)
+  putMover = strip:AddMover(deposit)
   ns.PaintBankRunButtons()
-end
-
-function ns.HideBankRun()
-  if putButton then putButton:Hide() end
 end
 
 -- The bank window: EllesmereUI's when it's there, else the game's own.
@@ -357,23 +365,23 @@ local function bankWindow()
   end
 end
 
--- Take out sits just above the bank window's top right corner while the bank is open.
+-- The strip above the bank window while the bank is open: Gear only, then Take out.
+local bankStrip
 local function placeTakeOut()
   local host = bankWindow()
   if not (ns.bankOpen and host) then
-    if takeButton then takeButton:Hide() end
+    if bankStrip then bankStrip:Hide() end
     return
   end
-  if not takeButton then
-    takeButton = S.Button(UIParent, "Take out", takeClick, 12)
-    takeButton:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-    takeButton:SetFrameStrata("HIGH")
+  if not bankStrip then
+    bankStrip = S.Strip()
+    ns.AttachGearOnly(bankStrip)
+    takeButton = bankStrip:Add(takeClick)
+    takeMover = bankStrip:AddMover(withdraw)
   end
-  takeButton:ClearAllPoints()
-  takeButton:SetPoint("BOTTOMRIGHT", host, "TOPRIGHT", 0, 4)
-  takeButton:Show()
+  ns.PlaceGearOnly(host)
   ns.PaintBankRunButtons()
-  if ns.PlaceGearOnly then ns.PlaceGearOnly(host, takeButton) end
+  bankStrip:Place(host)
 end
 
 -- After every refresh: what lights up each way, and the buttons' counts.
@@ -413,7 +421,7 @@ end
 function ns.EndBankRun()
   if trips.put.active then setActive(trips.put, false) end
   if trips.take.active then setActive(trips.take, false) end
-  if takeButton then takeButton:Hide() end
+  if bankStrip then bankStrip:Hide() end
   if ns.EndGearOnly then ns.EndGearOnly() end
 end
 

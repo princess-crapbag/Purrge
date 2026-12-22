@@ -1,5 +1,5 @@
--- Settings tab: bag marks (switch each kind on or off, bring back marks changed on single
--- items), the Wowhead link key, and how the window looks when you can drag it.
+-- Settings tab, in three parts: bag marks (switch each kind on or off), general (auction alt,
+-- Wowhead link key, the window's edge), and the choices you made (items, rules, quests).
 
 local _, ns = ...
 local S = ns.Style
@@ -8,54 +8,86 @@ local C = S.colors
 local tab = { label = "Settings", settings = true } -- opened from the cog in the title bar
 ns.AddTab(tab)
 
-local rows, hiddenRows = {}, {}
-local intro, warn, hiddenHead, hiddenNone, marksHead
+local ROW_H, ICON, EDGE = 32, 14, 8
 
-local ROW_H, ICON = 30, 18
+local SUBS = { { "marks", "Bag marks" }, { "general", "General" }, { "choices", "Your choices" } }
 
--- The On/Off button is as wide as the wider of its two words, so it never jumps.
-local function toggleWidth()
-  return math.max(S.Measure("On", 12), S.Measure("Off", 12)) + 20
+-- Each sub-tab draws into a frame of its own, so switching only shows and hides frames.
+local function pane(page, key)
+  page.panes = page.panes or {}
+  local p = page.panes[key]
+  if not p then
+    p = CreateFrame("Frame", nil, page)
+    p.texts = {}
+    page.panes[key] = p
+  end
+  return p
 end
 
-local function kindRow(page, i)
-  local r = rows[i]
+-- A line of text of the pane's own, made once: a section heading, a title or a note.
+local function words(p, key, make)
+  local t = p.texts[key]
+  if not t then t = make(p) p.texts[key] = t end
+  t:Show()
+  return t
+end
+
+local function put(t, x, y, width, text)
+  t:ClearAllPoints()
+  t:SetPoint("TOPLEFT", x, -y)
+  t:SetWidth(width)
+  t:SetText(text)
+  return t:GetStringHeight()
+end
+
+local function heading(p, key, text, y, width, x)
+  return y + put(words(p, key, S.Section), x or 0, y, width, text:upper()) + 6
+end
+
+local function title(p, key, text, y, width)
+  return y + put(words(p, key, function(f) return S.Text(f, 14) end), 0, y, width, text) + 6
+end
+
+local function note(p, key, text, y, width, x)
+  return y + put(words(p, key, function(f) return S.Text(f, 12, C.dim) end), x or 0, y, width, text)
+end
+
+-- A mark, its name and a switch. The whole row is the button; the switch only shows it.
+local function kindRow(p, i)
+  p.kinds = p.kinds or {}
+  local r = p.kinds[i]
   if r then return r end
-  r = CreateFrame("Frame", nil, page)
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetColorTexture(unpack(C.line))
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(1)
-  r.swatch = CreateFrame("Frame", nil, r)
-  r.swatch:SetSize(ICON + 4, ICON + 4)
-  r.swatch:SetPoint("LEFT", 0, 0)
-  S.Box(r.swatch, { 0.04, 0.05, 0.06, 1 }, C.line)
-  r.icon = r.swatch:CreateTexture(nil, "OVERLAY")
-  r.icon:SetPoint("CENTER")
+  r = CreateFrame("Button", nil, p)
+  r.icon = r:CreateTexture(nil, "OVERLAY")
+  r.icon:SetPoint("CENTER", r, "LEFT", EDGE + 9, 0)
+  r.switch = S.Switch(r)
+  r.switch:SetPoint("RIGHT", -EDGE, 0)
   r.label = S.Text(r, 13)
   r.label:SetWordWrap(false)
-  r.label:SetPoint("LEFT", r.swatch, "RIGHT", 10, 0)
-  r.toggle = S.Button(r, "On", function(self)
+  r.label:SetPoint("LEFT", EDGE + 28, 0)
+  r.label:SetPoint("RIGHT", r.switch, "LEFT", -10, 0)
+  r:SetScript("OnClick", function(self)
     ns.SetMarkOn(self.key, not ns.MarkOn(self.key))
     ns.Refresh()
-  end, 12)
-  r.toggle:SetPoint("RIGHT", 0, 0)
-  r.label:SetPoint("RIGHT", r.toggle, "LEFT", -10, 0)
-  rows[i] = r
+    if ns.window then ns.window:Redraw() end
+  end)
+  r:SetScript("OnEnter", function(self) S.Stripe(self, nil, true) end)
+  r:SetScript("OnLeave", function(self) S.Stripe(self) end)
+  p.kinds[i] = r
   return r
 end
 
-local function hiddenRow(page, i)
+local hiddenRows = {}
+local function hiddenRow(p, i)
   local r = hiddenRows[i]
   if r then return r end
-  r = CreateFrame("Frame", nil, page)
+  r = CreateFrame("Frame", nil, p)
   r.name = S.Text(r, 13)
   r.name:SetWordWrap(false)
-  r.name:SetPoint("LEFT", 0, 0)
+  r.name:SetPoint("LEFT", EDGE, 0)
   r.reset = S.Button(r, "Reset", function(self) ns.SetMarkPick(self.itemID, nil, nil) end, 12)
   r.reset.tip = "Let Purrge decide again."
-  r.reset:SetPoint("RIGHT", 0, 0)
+  r.reset:SetPoint("RIGHT", -6, 0)
   r.what = S.Text(r, 12, C.dim)
   r.what:SetWordWrap(false)
   r.what:SetJustifyH("RIGHT")
@@ -75,17 +107,12 @@ local function ruleRow(page, i, store)
   local r = store[i]
   if r then return r end
   r = CreateFrame("Frame", nil, page)
-  r.line = r:CreateTexture(nil, "ARTWORK")
-  r.line:SetColorTexture(unpack(C.line))
-  r.line:SetPoint("TOPLEFT")
-  r.line:SetPoint("TOPRIGHT")
-  r.line:SetHeight(1)
   r.name = S.Text(r, 13)
   r.name:SetWordWrap(false)
-  r.name:SetPoint("LEFT", 0, 0)
+  r.name:SetPoint("LEFT", EDGE, 0)
   r.button = S.Button(r, "", function(self) if self.run then self.run() end end, 12)
-  r.button:SetPoint("RIGHT", 0, 0)
-  r.what = S.Text(r, 12, C.teal)
+  r.button:SetPoint("RIGHT", -6, 0)
+  r.what = S.Text(r, 12)
   r.what:SetWordWrap(false)
   r.what:SetJustifyH("RIGHT")
   r.note = S.Text(r, 12, C.dim)
@@ -156,18 +183,19 @@ local function drawRules(page, width, y0)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetSize(width, ROW_H)
+    S.Stripe(r, i)
     r.button:SetWidth(btnW)
     r.button.tip, r.button.run = e.tip, e.run
     r.what:ClearAllPoints()
     r.what:SetPoint("RIGHT", r.button, "LEFT", -12, 0)
     r.what:SetWidth(whatW)
     r.what:SetText(e.what)
-    r.what:SetTextColor(unpack(e.dim and C.dim or C.teal))
+    r.what:SetTextColor(unpack(e.dim and C.dim or C.text))
     r.note:ClearAllPoints()
     r.note:SetPoint("RIGHT", r.what, "LEFT", -12, 0)
     r.note:SetWidth(noteW)
     r.note:SetText(e.note)
-    r.name:SetWidth(width - btnW - 12 - whatW - 12 - noteW - 12)
+    r.name:SetWidth(width - EDGE - 6 - btnW - 12 - whatW - 12 - noteW - 12)
     r.name:SetText(e.name)
     r.name:SetTextColor(unpack(e.dim and C.dim or C.text))
     r:Show()
@@ -231,6 +259,7 @@ local function drawSkipsForGood(page, width, y0)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
     r:SetSize(width, ROW_H)
+    S.Stripe(r, i)
     r.button:SetWidth(btnW)
     r.button.tip, r.button.run = e.tip, e.run
     r.what:SetText("")
@@ -241,7 +270,7 @@ local function drawSkipsForGood(page, width, y0)
     r.note:SetPoint("RIGHT", r.button, "LEFT", -12, 0)
     r.note:SetWidth(noteW)
     r.note:SetText(e.note)
-    r.name:SetWidth(width - btnW - 12 - noteW - 12)
+    r.name:SetWidth(width - EDGE - 6 - btnW - 12 - noteW - 12)
     r.name:SetText(e.name)
     r.name:SetTextColor(unpack(C.text))
     r:Show()
@@ -252,7 +281,7 @@ local function drawSkipsForGood(page, width, y0)
   goodNone:SetPoint("TOPLEFT", 0, -y)
   goodNone:SetWidth(width)
   if #list == 0 then
-    goodNone:SetText("None. The war effort and other repeatable hand-ins can be skipped for good.")
+    goodNone:SetText("None. The war effort and other repeatable turn-ins can be skipped for good.")
     goodNone:Show()
     y = y + goodNone:GetStringHeight()
   else
@@ -271,127 +300,247 @@ local function pickLabel(pick)
   return pick.kind
 end
 
-function tab.Draw(page, width)
-  -- Mailing: the auction alt, always here. Clean up's picker hides with its group.
-  local mail = page.mailing
-  if not mail then
-    mail = CreateFrame("Frame", nil, page)
-    mail.head = S.Text(mail, 14)
-    mail.head:SetPoint("TOPLEFT")
-    mail.head:SetText("Mailing")
-    mail.line = mail:CreateTexture(nil, "ARTWORK")
-    mail.line:SetColorTexture(unpack(C.line))
-    mail.line:SetHeight(1)
-    mail.label = S.Text(mail, 13)
-    mail.label:SetText("Auction alt")
-    mail.hint = S.Text(mail, 12, C.dim)
-    mail.hint:SetText("The character you mail things to for selling. Saved for all your characters.")
-    mail.pick = S.Button(mail, "", function(self) ns.OpenAltPicker(self) end, 12)
-    mail.pick.chev = mail.pick:CreateTexture(nil, "OVERLAY")
-    mail.pick.chev:SetTexture("Interface\\AddOns\\Purrge\\Media\\Mark-arrow")
-    mail.pick.chev:SetSize(10, 10)
-    mail.pick.chev:SetRotation(-math.pi / 2)
-    mail.pick.chev:SetVertexColor(unpack(C.dim))
-    mail.pick.chev:SetPoint("RIGHT", -8, 0)
-    page.mailing = mail
-  end
-  mail:ClearAllPoints()
-  mail:SetPoint("TOPLEFT")
-  mail:SetWidth(width)
-  local my = mail.head:GetStringHeight() + 6
-  mail.line:ClearAllPoints()
-  mail.line:SetPoint("TOPLEFT", 0, -my)
-  mail.line:SetPoint("TOPRIGHT", 0, -my)
-  my = my + 7
-  local altText = ns.db.ui.auctionAlt or "Pick an auction alt"
-  mail.pick:SetLabel(altText)
-  mail.pick:SetWidth(10 + S.Measure(altText, 12) + 6 + 10 + 8)
-  mail.pick.label:ClearAllPoints()
-  mail.pick.label:SetPoint("LEFT", 10, 0)
-  mail.pick:ClearAllPoints()
-  mail.pick:SetPoint("TOPRIGHT", 0, -my)
-  local mailW = width - mail.pick:GetWidth() - 12
-  mail.label:ClearAllPoints()
-  mail.label:SetPoint("TOPLEFT", 0, -my)
-  mail.label:SetWidth(mailW)
-  mail.hint:ClearAllPoints()
-  mail.hint:SetPoint("TOPLEFT", 0, -(my + mail.label:GetStringHeight() + 2))
-  mail.hint:SetWidth(mailW)
-  my = my + math.max(mail.pick:GetHeight(), mail.label:GetStringHeight() + 2 + mail.hint:GetStringHeight())
-  mail:SetHeight(my)
-  mail:Show()
+---------------------------------------------------------------------------
+-- Bag marks
+---------------------------------------------------------------------------
 
-  local y = my + 20
-  y = y + drawRules(page, width, y) + 20
-  y = y + drawSkipsForGood(page, width, y) + 20
-  if not intro then
-    marksHead = S.Text(page, 14)
-    marksHead:SetText("Bag marks")
-    intro = S.Text(page, 12, C.dim)
-    warn = S.Text(page, 12, { 1.00, 0.62, 0.18, 1 })
-    hiddenHead = S.Text(page, 13)
-    hiddenNone = S.Text(page, 12, C.dim)
-  end
+local COL_GAP = 24
 
-  marksHead:ClearAllPoints()
-  marksHead:SetPoint("TOPLEFT", 0, -y)
-  y = y + marksHead:GetStringHeight() + 6
-  intro:ClearAllPoints()
-  intro:SetPoint("TOPLEFT", 0, -y)
-  intro:SetWidth(width)
-  intro:SetText("Each item in your bags and bank gets one mark in its top-right corner. "
-    .. "A quest item you can right-click to accept gets a large ! over it instead.")
-  y = y + intro:GetStringHeight() + 10
+-- KeepOrToss draws in the same corner while its own switch is on (read only, never changed).
+local function keepOrTossMarks()
+  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
+  local db = rawget(_G, "KeepOrTossDB")
+  return loaded and loaded("KeepOrToss") and type(db) == "table" and db.bagMarks and true or false
+end
 
+local function drawMarks(p, width)
+  local y = 0
   -- Say plainly when the marks can't show, or when another addon draws in the same corner.
   local notes = {}
   if not (_G.EUI_Bags and _G.EUI_Bags.RegisterItemOverlayIcon) then
     notes[#notes + 1] = "Marks show in EllesmereUI Bags, which isn't loaded."
   end
-  local loaded = C_AddOns and C_AddOns.IsAddOnLoaded or IsAddOnLoaded
-  if loaded and loaded("KeepOrToss") then
-    notes[#notes + 1] = "KeepOrToss is on and draws its own marks in the same corner. "
-      .. "Turn it off in the AddOns list at the character screen."
+  if keepOrTossMarks() then
+    notes[#notes + 1] = "KeepOrToss is drawing marks in the same corner. In KeepOrToss, open Settings > Bags and turn off Icon marks."
   end
+  if not p.warn then
+    p.warn = CreateFrame("Frame", nil, p)
+    p.warn.text = S.Text(p.warn, 12, C.text)
+    p.warn.text:SetPoint("TOPLEFT", 12, -9)
+  end
+  p.warn:SetShown(#notes > 0)
   if #notes > 0 then
-    warn:ClearAllPoints()
-    warn:SetPoint("TOPLEFT", 0, -y)
-    warn:SetWidth(width)
-    warn:SetText(table.concat(notes, "\n"))
-    warn:Show()
-    y = y + warn:GetStringHeight() + 10
-  else
-    warn:Hide()
+    p.warn.text:SetWidth(width - 24)
+    p.warn.text:SetText(table.concat(notes, "\n"))
+    local h = p.warn.text:GetStringHeight() + 18
+    p.warn:ClearAllPoints()
+    p.warn:SetPoint("TOPLEFT")
+    p.warn:SetSize(width, h)
+    S.Box(p.warn, C.panel, C.orange)
+    y = y + h + 14
   end
 
-  local tw = toggleWidth()
-  for i, def in ipairs(ns.MARKS) do
-    local r = kindRow(page, i)
-    r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 0, -y)
-    r:SetSize(width, ROW_H)
-    r.icon:SetTexture(def.tex)
-    local size = def.large and ICON + 2 or ICON - 4
-    r.icon:SetSize(size, size)
-    local c = def.color or { 1, 1, 1 }
-    r.icon:SetVertexColor(c[1], c[2], c[3], 1)
-    r.label:SetText(def.label)
-    local on = ns.MarkOn(def.key)
-    r.toggle.key = def.key
-    r.toggle:SetLabel(on and "On" or "Off")
-    r.toggle:SetWidth(tw)
-    r.toggle.outlineOn = true
-    r.toggle:SetOn(on, C.teal)
-    r:Show()
-    y = y + ROW_H
-  end
-  y = y + 16
+  y = note(p, "intro", "Each item in your bags and bank gets one mark in its top right corner. "
+    .. "An item that starts a quest gets a large ! over it instead.", y, width) + 14
 
-  -- Single items whose mark you picked in Clean up.
-  hiddenHead:ClearAllPoints()
-  hiddenHead:SetPoint("TOPLEFT", 0, -y)
-  hiddenHead:SetText("Your choices on single items")
-  y = y + 22
+  -- Two columns: what quests say about an item, and what to do with it.
+  local colW = math.floor((width - COL_GAP) / 2)
+  local quest, act, keep = {}, {}, nil
+  for _, def in ipairs(ns.MARKS) do
+    table.insert(def.quest and quest or act, def)
+    if def.key == "keep" then keep = def end
+  end
+  local bottom, n = y, 0
+  for c, col in ipairs({ { "QUEST MARKS", quest }, { "WHAT TO DO WITH IT", act } }) do
+    local x = (c - 1) * (colW + COL_GAP)
+    local cy = heading(p, "col" .. c, col[1], y, colW, x)
+    for i, def in ipairs(col[2]) do
+      n = n + 1
+      local r = kindRow(p, n)
+      r.key = def.key
+      r:ClearAllPoints()
+      r:SetPoint("TOPLEFT", x, -cy)
+      r:SetSize(colW, ROW_H)
+      S.Stripe(r, i)
+      r.icon:SetTexture(def.tex)
+      local size = def.large and ICON + 4 or ICON
+      r.icon:SetSize(size, size)
+      local color = def.color or C.text
+      r.icon:SetVertexColor(color[1], color[2], color[3], 1)
+      r.label:SetText(def.label)
+      r.switch:SetOn(ns.MarkOn(def.key))
+      cy = cy + ROW_H
+    end
+    bottom = math.max(bottom, cy)
+  end
+  y = bottom + 18
+
+  -- Keep marks: how strong they are, and what each shape means.
+  y = heading(p, "keep", "Keep marks", y, width)
+  local s = p.strength
+  if not s then
+    s = CreateFrame("Frame", nil, p)
+    s.label = S.Text(s, 13)
+    s.label:SetWordWrap(false)
+    s.label:SetText("Strength")
+    s.hint = S.Text(s, 12, C.dim)
+    s.pick = S.Dropdown(s, function(self)
+      local quiet = ns.KeepQuiet()
+      local function set(value) return function() ns.SetKeepQuiet(value) if ns.window then ns.window:Redraw() end end end
+      ns.OpenMenu(self, "keepstrength", {
+        { label = "Quiet", note = "small and faint", selected = quiet, run = set(true) },
+        { label = "Full", note = "like the others", selected = not quiet, run = set(false) },
+      })
+    end)
+    p.strength = s
+  end
+  local quiet = ns.KeepQuiet()
+  s.pick:SetValue(quiet and "Quiet" or "Full")
+  s:ClearAllPoints()
+  s:SetPoint("TOPLEFT", 0, -y)
+  S.Stripe(s, 1)
+  s.pick:ClearAllPoints()
+  s.pick:SetPoint("RIGHT", -6, 0)
+  local labelW = S.Measure("Strength", 13)
+  s.label:ClearAllPoints()
+  s.label:SetPoint("LEFT", EDGE, 0)
+  s.hint:ClearAllPoints()
+  s.hint:SetPoint("LEFT", EDGE + labelW + 14, 0)
+  s.hint:SetWidth(width - EDGE - labelW - 14 - s.pick:GetWidth() - 6 - 12)
+  s.hint:SetText(not ns.MarkOn("keep") and "Shows once Keep is turned on above."
+    or quiet and "Quiet makes them small and faint." or "Full makes them as large as the others.")
+  s:SetSize(width, math.max(ROW_H, s.hint:GetStringHeight() + 14))
+  y = y + s:GetHeight() + 10
+
+  p.keeps = p.keeps or {}
+  local x, line = EDGE, 0
+  for i, kind in ipairs(ns.KEEP_KINDS) do
+    local k = p.keeps[i]
+    if not k then
+      k = CreateFrame("Frame", nil, p)
+      k.icon = k:CreateTexture(nil, "OVERLAY")
+      k.icon:SetSize(ICON, ICON)
+      k.icon:SetPoint("LEFT")
+      k.label = S.Text(k, 12, C.grey)
+      k.label:SetWordWrap(false)
+      k.label:SetPoint("LEFT", ICON + 7, 0)
+      p.keeps[i] = k
+    end
+    local tex, color = ns.MarkLook("keep", kind[1])
+    color = color or keep.color
+    k.icon:SetTexture(tex)
+    k.icon:SetVertexColor(color[1], color[2], color[3], 1)
+    k.label:SetText(kind[2])
+    local w = ICON + 7 + S.Measure(kind[2], 12) + 2
+    if x > EDGE and x + w > width - EDGE then x, line = EDGE, line + 1 end
+    k:SetSize(w, 18)
+    k:ClearAllPoints()
+    k:SetPoint("TOPLEFT", x, -(y + line * 22))
+    x = x + w + 20
+  end
+  return y + (line + 1) * 22
+end
+
+---------------------------------------------------------------------------
+-- General: mailing, the Wowhead key, the window's edge
+---------------------------------------------------------------------------
+
+-- A setting: its name and a line about it at the left, its controls at the right.
+-- controls are listed left to right. Returns the y below it.
+local function setting(p, key, i, y, width, label, hint, controls)
+  p.settings = p.settings or {}
+  local r = p.settings[key]
+  if not r then
+    r = CreateFrame("Frame", nil, p)
+    r.label = S.Text(r, 13)
+    r.hint = S.Text(r, 12, C.dim)
+    p.settings[key] = r
+  end
+  local right = 6
+  for c = #controls, 1, -1 do
+    local b = controls[c]
+    if b:IsShown() then
+      b:SetParent(r)
+      b:ClearAllPoints()
+      b:SetPoint("RIGHT", -right, 0)
+      right = right + b:GetWidth() + 4
+    end
+  end
+  local textW = width - EDGE - right - 8
+  r.label:ClearAllPoints()
+  r.label:SetPoint("TOPLEFT", EDGE, -9)
+  r.label:SetWidth(textW)
+  r.label:SetText(label)
+  r.hint:ClearAllPoints()
+  r.hint:SetPoint("TOPLEFT", EDGE, -(9 + r.label:GetStringHeight() + 3))
+  r.hint:SetWidth(textW)
+  r.hint:SetText(hint)
+  local h = math.max(9 + r.label:GetStringHeight() + 3 + r.hint:GetStringHeight() + 9, 43)
+  r:ClearAllPoints()
+  r:SetPoint("TOPLEFT", 0, -y)
+  r:SetSize(width, h)
+  S.Stripe(r, i)
+  return y + h
+end
+
+local function drawGeneral(p, width)
+  if not p.alt then
+    p.alt = S.Dropdown(p, function(self) ns.OpenAltPicker(self) end)
+    p.key = S.Button(p, "", function(self)
+      self:SetLabel("Press a key…")
+      self:SetOn(true)
+      ns.CaptureKey(function(key)
+        if key then ns.db.ui.wowheadKey = key end
+        ns.Refresh()
+        if ns.window then ns.window:Redraw() end
+      end)
+    end, 12)
+    p.key.tip = "Click, then press the key you want, with Ctrl, Alt or Shift if you like. Escape keeps the one you have."
+    p.reset = S.Button(p, "Reset", function()
+      ns.db.ui.wowheadKey = nil
+      ns.Refresh()
+      if ns.window then ns.window:Redraw() end
+    end, 12)
+    p.reset.bare = true
+    p.choices = {}
+    for i, def in ipairs({ { "soft", "Soft" }, { "medium", "Medium" }, { "strong", "Strong" } }) do
+      local b = S.Button(p, def[2], function(self)
+        ns.db.ui.highlight = self.value
+        ns.Refresh()
+        if ns.window then
+          ns.window:Redraw()
+          if ns.window.PreviewHighlight then ns.window:PreviewHighlight() end
+        end
+      end, 12)
+      b.value = def[1]
+      p.choices[i] = b
+    end
+  end
+  p.alt:SetValue(ns.db.ui.auctionAlt or "Pick an auction alt")
+  p.key:SetLabel(ns.KeyText(ns.WowheadKey()))
+  p.key:SetOn(false)
+  p.reset:SetShown(ns.db.ui.wowheadKey ~= nil)
+  p.reset:Paint()
+  local pick = ns.db.ui.highlight or "medium"
+  for _, b in ipairs(p.choices) do b:SetOn(b.value == pick) end
+
+  local y = heading(p, "mail", "Mailing", 0, width)
+  y = setting(p, "alt", 1, y, width, "Auction alt",
+    "The character you mail things to for selling. Saved for all your characters.", { p.alt }) + 18
+  y = heading(p, "wowhead", "Wowhead", y, width)
+  y = setting(p, "key", 1, y, width, "Wowhead link",
+    "Hover any item and press this key to get its Wowhead link, ready to copy into your browser.", { p.reset, p.key }) + 18
+  y = heading(p, "window", "Window", y, width)
+  return setting(p, "window", 1, y, width, "Highlight when you can drag the window",
+    "Hover the title bar or the window's edge to see it.", p.choices)
+end
+
+---------------------------------------------------------------------------
+-- Your choices: single items, rules, quests you skip for good
+---------------------------------------------------------------------------
+
+local function drawChoices(p, width)
+  local y = title(p, "single", "Your choices on single items", 0, width)
   local list = {}
   for itemID, pick in pairs(ns.MarkPicks()) do
     local name = pick.name or C_Item.GetItemInfo(itemID) or ("Item " .. itemID)
@@ -399,10 +548,11 @@ function tab.Draw(page, width)
   end
   table.sort(list, function(a, b) return a.name < b.name end)
   for i, e in ipairs(list) do
-    local r = hiddenRow(page, i)
+    local r = hiddenRow(p, i)
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", 0, -y)
-    r:SetSize(width, ROW_H - 4)
+    r:SetSize(width, ROW_H)
+    S.Stripe(r, i)
     r.name:SetText(ns.Hi(e.name))
     r.what:SetText(pickLabel(e.pick))
     local tex, color = ns.MarkLook(e.pick.kind, e.pick.variant)
@@ -416,122 +566,41 @@ function tab.Draw(page, width)
     end
     r.reset.itemID = e.id
     r:Show()
-    y = y + ROW_H - 2
+    y = y + ROW_H
   end
   for i = #list + 1, #hiddenRows do hiddenRows[i]:Hide() end
-  hiddenNone:ClearAllPoints()
-  hiddenNone:SetPoint("TOPLEFT", 0, -y)
-  hiddenNone:SetWidth(width)
   if #list == 0 then
-    hiddenNone:SetText(ns.SearchTerm() and ("None match \"" .. ns.SearchTerm() .. "\".")
-      or "None. To choose for one item, use the button on its row in Clean up.")
-    hiddenNone:Show()
-    y = y + hiddenNone:GetStringHeight()
-  else
-    hiddenNone:Hide()
+    y = note(p, "none", ns.SearchTerm() and ("None match \"" .. ns.SearchTerm() .. "\".")
+      or "None. To choose for one item, use the button on its row in Clean up.", y, width)
+  elseif p.texts.none then
+    p.texts.none:Hide()
   end
-  y = y + 12
+  y = y + 20
+  y = y + drawRules(p, width, y) + 20
+  return y + drawSkipsForGood(p, width, y)
+end
 
-  -- The Wowhead link key.
-  local wh = page.wowhead
-  if not wh then
-    wh = CreateFrame("Frame", nil, page)
-    wh.head = S.Text(wh, 13)
-    wh.head:SetPoint("TOPLEFT")
-    wh.head:SetText("Wowhead link")
-    wh.text = S.Text(wh, 12, C.dim)
-    wh.text:SetPoint("TOPLEFT", 0, -22)
-    wh.key = S.Button(wh, "", function(self)
-      self:SetLabel("Press a key…")
-      self:SetOn(true)
-      ns.CaptureKey(function(key)
-        if key then ns.db.ui.wowheadKey = key end
-        ns.Refresh()
-      end)
-    end, 12)
-    wh.key.tip = "Click, then press the key you want, with Ctrl, Alt or Shift if you like. Escape keeps the one you have."
-    wh.reset = S.Button(wh, "Reset", function()
-      ns.db.ui.wowheadKey = nil
-      ns.Refresh()
-    end, 12)
-    page.wowhead = wh
-  end
-  wh:ClearAllPoints()
-  wh:SetPoint("TOPLEFT", 0, -y)
-  wh:SetWidth(width)
-  wh.text:SetWidth(width)
-  wh.text:SetText("Hover any item and press this key to get its Wowhead link, ready to copy into your browser. "
-    .. "Clean up rows have a Wowhead button too.")
-  local ky = 22 + wh.text:GetStringHeight() + 8
-  wh.key:SetLabel(ns.KeyText(ns.WowheadKey()))
-  wh.key:SetOn(false)
-  wh.key:ClearAllPoints()
-  wh.key:SetPoint("TOPLEFT", 0, -ky)
-  wh.reset:SetShown(ns.db.ui.wowheadKey ~= nil)
-  wh.reset:ClearAllPoints()
-  wh.reset:SetPoint("LEFT", wh.key, "RIGHT", 6, 0)
-  wh:SetHeight(ky + wh.key:GetHeight())
-  wh:Show()
-  y = y + ky + wh.key:GetHeight() + 20
+---------------------------------------------------------------------------
 
-  -- Window: how strongly the edge and title bar light up when you can drag the window.
-  local win = page.windowSection
-  if not win then
-    win = CreateFrame("Frame", nil, page)
-    win.head = S.Text(win, 14)
-    win.head:SetPoint("TOPLEFT")
-    win.head:SetText("Window")
-    win.line = win:CreateTexture(nil, "ARTWORK")
-    win.line:SetColorTexture(unpack(C.line))
-    win.line:SetHeight(1)
-    win.label = S.Text(win, 13)
-    win.hint = S.Text(win, 12, C.dim)
-    win.choices = {}
-    for i, def in ipairs({ { "soft", "Soft" }, { "medium", "Medium" }, { "strong", "Strong" } }) do
-      local b = S.Button(win, def[2], function(self)
-        ns.db.ui.highlight = self.value
-        ns.Refresh()
-        if ns.window and ns.window.PreviewHighlight then ns.window:PreviewHighlight() end
-      end, 12)
-      b.value = def[1]
-      b.outlineOn = true
-      win.choices[i] = b
-    end
-    page.windowSection = win
-  end
-  win:ClearAllPoints()
-  win:SetPoint("TOPLEFT", 0, -y)
-  win:SetWidth(width)
-  local wy = win.head:GetStringHeight() + 6
-  win.line:ClearAllPoints()
-  win.line:SetPoint("TOPLEFT", 0, -wy)
-  win.line:SetPoint("TOPRIGHT", 0, -wy)
-  wy = wy + 7
-  -- The three choices sit at the right; the words get what's left, measured.
-  local pick = ns.db.ui.highlight or "strong"
-  local segW = 0
-  for i, b in ipairs(win.choices) do
-    b:SetOn(b.value == pick, C.teal)
-    segW = segW + b:GetWidth() + (i > 1 and 4 or 0)
-  end
-  local x = width
-  for i = #win.choices, 1, -1 do
-    local b = win.choices[i]
-    b:ClearAllPoints()
-    b:SetPoint("TOPRIGHT", win, "TOPRIGHT", -(width - x), -wy)
-    x = x - b:GetWidth() - 4
-  end
-  local textW = width - segW - 12
-  win.label:ClearAllPoints()
-  win.label:SetPoint("TOPLEFT", 0, -wy)
-  win.label:SetWidth(textW)
-  win.label:SetText("Highlight when you can drag the window")
-  win.hint:ClearAllPoints()
-  win.hint:SetPoint("TOPLEFT", 0, -(wy + win.label:GetStringHeight() + 2))
-  win.hint:SetWidth(textW)
-  win.hint:SetText("Hover the title bar or the window's edge to see it.")
-  local rowH = math.max(win.choices[1]:GetHeight(), win.label:GetStringHeight() + 2 + win.hint:GetStringHeight())
-  win:SetHeight(wy + rowH)
-  win:Show()
-  return y + wy + rowH + 12
+local DRAW = { marks = drawMarks, general = drawGeneral, choices = drawChoices }
+local wasSearching = false
+
+function tab.Draw(page, width)
+  local ui = ns.db.ui
+  -- Searching looks through your choices, so starting a search opens them.
+  local searching = ns.SearchTerm() ~= nil
+  if searching and not wasSearching then ui.settingsSub = "choices" end
+  wasSearching = searching
+  local picked = DRAW[ui.settingsSub] and ui.settingsSub or "marks"
+  local y = S.SubTabs(page, SUBS, picked, width, function(key)
+    ui.settingsSub = key
+    ns.window:Redraw()
+  end)
+  for _, def in ipairs(SUBS) do pane(page, def[1]):SetShown(def[1] == picked) end
+  local p = pane(page, picked)
+  p:ClearAllPoints()
+  p:SetPoint("TOPLEFT", 0, -y)
+  local h = DRAW[picked](p, width)
+  p:SetSize(width, h)
+  return y + h + 12
 end
